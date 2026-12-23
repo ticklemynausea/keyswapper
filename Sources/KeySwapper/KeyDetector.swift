@@ -18,7 +18,7 @@ final class KeyDetector: ObservableObject {
         guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
             || IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         else {
-            error = "Allow Keystickr in System Settings › Privacy & Security › Input Monitoring, then try again."
+            error = "Allow KeySwapper in System Settings › Privacy & Security › Input Monitoring, then try again."
             return
         }
 

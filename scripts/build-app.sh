@@ -1,19 +1,19 @@
 #!/bin/bash
-# Builds Keystickr.app into ./build using only the Swift toolchain (no Xcode project needed).
+# Builds KeySwapper.app into ./build using only the Swift toolchain (no Xcode project needed).
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP="build/Keystickr.app"
+APP="build/KeySwapper.app"
 VERSION="1.0"
 
 swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Keystickr"
+BIN="$(swift build -c release --show-bin-path)/KeySwapper"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Keystickr"
+cp "$BIN" "$APP/Contents/MacOS/KeySwapper"
 cp Assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -21,10 +21,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Keystickr</string>
-  <key>CFBundleDisplayName</key><string>Keystickr</string>
-  <key>CFBundleIdentifier</key><string>com.keystickr.Keystickr</string>
-  <key>CFBundleExecutable</key><string>Keystickr</string>
+  <key>CFBundleName</key><string>KeySwapper</string>
+  <key>CFBundleDisplayName</key><string>KeySwapper</string>
+  <key>CFBundleIdentifier</key><string>com.keyswapper.KeySwapper</string>
+  <key>CFBundleExecutable</key><string>KeySwapper</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>

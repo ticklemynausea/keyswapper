@@ -22,11 +22,15 @@ final class AppModel: ObservableObject {
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Keystickr", isDirectory: true).appendingPathComponent("profiles.json")
+        return base.appendingPathComponent("KeySwapper", isDirectory: true).appendingPathComponent("profiles.json")
     }
 
     private init() {
         profiles = Self.loadProfiles()
+        // Mappings loaded from the old Keystickr location move to the new one right away.
+        if !profiles.isEmpty, !FileManager.default.fileExists(atPath: Self.storeURL.path) {
+            save()
+        }
 
         monitor.onChange = { [weak self] devices in
             guard let self else { return }
@@ -48,8 +52,15 @@ final class AppModel: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Where mappings were saved when the app was called Keystickr.
+    private static var legacyStoreURL: URL {
+        storeURL.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Keystickr", isDirectory: true).appendingPathComponent("profiles.json")
+    }
+
     private static func loadProfiles() -> [Profile] {
-        guard let data = try? Data(contentsOf: storeURL) else { return [] }
+        let url = FileManager.default.fileExists(atPath: storeURL.path) ? storeURL : legacyStoreURL
+        guard let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode([Profile].self, from: data)) ?? []
     }
 

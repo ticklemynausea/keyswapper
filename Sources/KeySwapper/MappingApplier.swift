@@ -8,7 +8,7 @@ final class MappingApplier {
         let mappings: [KeyMapping]
     }
 
-    private let queue = DispatchQueue(label: "keystickr.hidutil")
+    private let queue = DispatchQueue(label: "keyswapper.hidutil")
 
     /// Runs the steps serially and returns a list of error messages (empty on success).
     func apply(_ steps: [Step]) async -> [String] {

@@ -21,7 +21,7 @@ enum MenuBarIcon {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Keystickr"
+        image.accessibilityDescription = "KeySwapper"
         return image
     }()
 

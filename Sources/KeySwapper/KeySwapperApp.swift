@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct KeystickrApp: App {
+struct KeySwapperApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel.shared
 
@@ -51,13 +51,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         if window == nil {
             let hosting = NSHostingController(rootView: MainView().environmentObject(AppModel.shared))
             let window = NSWindow(contentViewController: hosting)
-            window.title = "Keystickr"
+            window.title = "KeySwapper"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 1180, height: 720))
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
-            window.setFrameAutosaveName("KeystickrMainWindow")
+            window.setFrameAutosaveName("KeySwapperMainWindow")
             self.window = window
         }
         // Show in the Dock and app switcher while the editor is open.

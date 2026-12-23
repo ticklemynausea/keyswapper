@@ -13,7 +13,7 @@ struct MenuBarView: View {
 
         Divider()
 
-        Button("Open Keystickr…") { MainWindowController.shared.show() }
+        Button("Open KeySwapper…") { MainWindowController.shared.show() }
             .keyboardShortcut(",")
         Button("Reapply Mappings") { model.reapply() }
         Button("Disable All") { model.disableAll() }
@@ -30,7 +30,7 @@ struct MenuBarView: View {
             get: { model.launchAtLogin },
             set: { model.launchAtLogin = $0 }
         ))
-        Button("Quit Keystickr") { NSApp.terminate(nil) }
+        Button("Quit KeySwapper") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

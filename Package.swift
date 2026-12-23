@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "Keystickr",
+    name: "KeySwapper",
     platforms: [.macOS(.v13)],
     targets: [
-        .executableTarget(name: "Keystickr", path: "Sources/Keystickr")
+        .executableTarget(name: "KeySwapper", path: "Sources/KeySwapper")
     ]
 )

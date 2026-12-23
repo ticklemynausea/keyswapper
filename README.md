@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="Assets/icon.png" width="160" alt="Keystickr icon">
+  <img src="Assets/icon.png" width="160" alt="KeySwapper icon">
 </p>
 
-<h1 align="center">Keystickr</h1>
+<h1 align="center">KeySwapper</h1>
 
 <p align="center">
   A small macOS menu bar app to remap keys on any keyboard, using only what macOS already provides.
@@ -18,7 +18,7 @@ Using non-Apple (Windows) keyboards on macOS is a bit of a pain due to the diffe
 
 macOS lets you remap modifier keys (Control, Option, Command) in System Settings, but nothing else. Tools like [Karabiner-Elements](https://karabiner-elements.pqrs.org) can do anything, but they work by running a virtual keyboard driver that intercepts every keystroke. For swapping a few pairs of keys, that felt heavy.
 
-[macOS already supports remapping keys natively](https://developer.apple.com/library/archive/technotes/tn2450/_index.html) through `hidutil`, although in a very technical way. Keystickr started as a shell script around it, and is now an app that makes it easy.
+[macOS already supports remapping keys natively](https://developer.apple.com/library/archive/technotes/tn2450/_index.html) through `hidutil`, although in a very technical way. KeySwapper started as a shell script around it, and is now an app that makes it easy.
 
 ## Features
 
@@ -36,12 +36,12 @@ macOS lets you remap modifier keys (Control, Option, Command) in System Settings
 Requires macOS 13 or later and the Swift toolchain. The Command Line Tools are enough; Xcode is not needed.
 
 ```sh
-./scripts/build-app.sh                 # builds build/Keystickr.app
-cp -R build/Keystickr.app /Applications/
-open /Applications/Keystickr.app
+./scripts/build-app.sh                 # builds build/KeySwapper.app
+cp -R build/KeySwapper.app /Applications/
+open /Applications/KeySwapper.app
 ```
 
-Keystickr lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
+KeySwapper lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
 
 ## Using it
 
@@ -57,7 +57,7 @@ Keystickr lives in the menu bar (two keycaps with swap arrows). Opening the app 
 
 ### Printed keys vs. typed characters
 
-A remap makes a physical key send another key's code; what that code types depends on the input source selected in macOS. Keystickr keeps the two apart:
+A remap makes a physical key send another key's code; what that code types depends on the input source selected in macOS. KeySwapper keeps the two apart:
 
 - **Keyboard** is what is printed on your keys and decides how the keyboard is drawn.
 - **Typing As** is your macOS input source. Keys that type something different from their printed legend get a small orange label, and remapped keys show **→** with what they type now.
@@ -67,9 +67,9 @@ For example, on a Portuguese Apple keyboard used with the U.S. input source, rem
 ## How it works
 
 - Mappings are applied with `/usr/bin/hidutil property --matching '{"VendorID":…,"ProductID":…}' --set '{"UserKeyMapping":[…]}'`, so remapping happens inside macOS's own HID event system.
-- Keyboards are discovered by reading the IORegistry, which needs no permission. Keystickr also subscribes to plug and unplug notifications and to wake from sleep, and reapplies mappings since `hidutil` mappings do not survive reconnecting or rebooting.
-- Keystickr owns the `UserKeyMapping` of every connected keyboard: at launch it clears device-independent mappings, then sets each keyboard to exactly what is enabled in the app.
-- Mappings are saved in `~/Library/Application Support/Keystickr/profiles.json`.
+- Keyboards are discovered by reading the IORegistry, which needs no permission. KeySwapper also subscribes to plug and unplug notifications and to wake from sleep, and reapplies mappings since `hidutil` mappings do not survive reconnecting or rebooting.
+- KeySwapper owns the `UserKeyMapping` of every connected keyboard: at launch it clears device-independent mappings, then sets each keyboard to exactly what is enabled in the app.
+- Mappings are saved in `~/Library/Application Support/KeySwapper/profiles.json`.
 
 ### Permissions
 
@@ -79,7 +79,7 @@ For example, on a Portuguese Apple keyboard used with the U.S. input source, rem
 ## Project layout
 
 ```
-Sources/Keystickr/     SwiftUI + AppKit app (Swift package)
+Sources/KeySwapper/     SwiftUI + AppKit app (Swift package)
   AppModel.swift         saved mappings, applying them, launch at login
   DeviceMonitor.swift    keyboard discovery and plug/unplug notifications (IOKit)
   MappingApplier.swift   runs hidutil
@@ -89,13 +89,13 @@ Sources/Keystickr/     SwiftUI + AppKit app (Swift package)
   MainView.swift         editor window
   MenuBarView.swift      menu bar menu
 Assets/                app icon (generated by scripts/make-icon.swift)
-scripts/build-app.sh   builds and ad-hoc signs build/Keystickr.app
+scripts/build-app.sh   builds and ad-hoc signs build/KeySwapper.app
 legacy/                the original shell scripts
 ```
 
 ## Legacy scripts
 
-The original command-line version is kept in `legacy/` and still works on its own:
+The original command-line version, from when the project was called Keystickr, is kept in `legacy/` and still works on its own:
 
 ```sh
 ./legacy/keystickr.sh --device-rog --make-caps-lock-esc --swap-left-modifier-keys

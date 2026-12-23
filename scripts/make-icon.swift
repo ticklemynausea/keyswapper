@@ -1,4 +1,4 @@
-// Draws the Keystickr app icon: two keycaps being swapped.
+// Draws the KeySwapper app icon: two keycaps being swapped.
 // Usage: swift scripts/make-icon.swift  (writes Assets/AppIcon.icns and Assets/icon.png)
 
 import AppKit
