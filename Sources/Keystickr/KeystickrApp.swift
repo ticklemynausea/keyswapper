@@ -7,9 +7,11 @@ struct KeystickrApp: App {
     @StateObject private var model = AppModel.shared
 
     var body: some Scene {
-        MenuBarExtra("Keystickr", systemImage: "keyboard") {
+        MenuBarExtra {
             MenuBarView()
                 .environmentObject(model)
+        } label: {
+            Image(nsImage: MenuBarIcon.image)
         }
     }
 }

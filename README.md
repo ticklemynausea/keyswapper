@@ -41,7 +41,7 @@ cp -R build/Keystickr.app /Applications/
 open /Applications/Keystickr.app
 ```
 
-Keystickr lives in the menu bar (keyboard icon). Opening the app shows the editor window. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
+Keystickr lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
 
 ## Using it
 
