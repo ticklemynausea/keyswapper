@@ -29,7 +29,7 @@ macOS lets you remap modifier keys (Control, Option, Command) in System Settings
 - **Aware of your input source**: keys show what they actually type with your macOS input source, not just what is printed on them.
 - **Press Keys**: select keys by pressing them on the physical keyboard.
 - **Stays applied**: mappings are reapplied when a keyboard reconnects, after sleep and at login.
-- **No drivers, nothing in between**: no kernel or driver extension, no virtual keyboard and no event tap. Applying mappings needs no special permissions.
+- **No drivers, nothing in between**: no kernel or driver extension, no virtual keyboard and no event tap.
 
 ## Getting started
 
@@ -41,7 +41,7 @@ cp -R build/KeySwapper.app /Applications/
 open /Applications/KeySwapper.app
 ```
 
-KeySwapper lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
+KeySwapper lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window. Grant **Input Monitoring** when the banner asks for it. To start it automatically, enable **Launch at Login** in the menu bar menu; it then starts quietly in the menu bar.
 
 ## Using it
 
@@ -73,8 +73,8 @@ For example, on a Portuguese Apple keyboard used with the U.S. input source, rem
 
 ### Permissions
 
-- **None** to apply mappings.
-- **Input Monitoring**, only if you use *Press Keys…*, to read raw key presses. The app is ad-hoc signed, so macOS may ask again after a rebuild.
+- **Input Monitoring** appears to be needed for mappings to take effect: without it, mappings set by the app were stored but had no effect (seen on macOS 15). It is also what *Press Keys…* uses to read raw key presses. KeySwapper shows a banner (and a menu bar warning) while it is missing, with buttons to request it or open System Settings, and reapplies mappings once it is granted.
+- The app is ad-hoc signed, so macOS may treat each rebuild as a new app and ask again.
 
 ## Project layout
 

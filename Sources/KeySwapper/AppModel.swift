@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.hid
 import ServiceManagement
 import SwiftUI
 
@@ -14,10 +15,13 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var devices: [KeyboardDevice] = []
     @Published var lastError: String?
+    /// Mappings set by the app were seen to have no effect without Input Monitoring.
+    @Published private(set) var hasInputMonitoring = AppModel.checkInputMonitoring()
 
     private let monitor = DeviceMonitor()
     private let applier = MappingApplier()
     private var applyTask: Task<Void, Never>?
+    private var permissionTimer: Timer?
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -47,6 +51,43 @@ final class AppModel: ObservableObject {
                 self?.scheduleApply()
             }
         }
+
+        // Permission changes in System Settings send no notification; poll while it is missing,
+        // and check whenever the app comes to the front.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshPermissions() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refreshPermissions() }
+        }
+    }
+
+    // MARK: - Permissions
+
+    private static func checkInputMonitoring() -> Bool {
+        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    func refreshPermissions() {
+        let granted = Self.checkInputMonitoring()
+        guard granted != hasInputMonitoring else { return }
+        hasInputMonitoring = granted
+        // Mappings applied before the permission was granted may have been ignored.
+        if granted { scheduleApply() }
+    }
+
+    /// Shows the system prompt the first time; once denied, macOS only allows changing it in System Settings.
+    func requestInputMonitoring() {
+        if !IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) {
+            openInputMonitoringSettings()
+        }
+        refreshPermissions()
+    }
+
+    func openInputMonitoringSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
     }
 
     // MARK: - Persistence

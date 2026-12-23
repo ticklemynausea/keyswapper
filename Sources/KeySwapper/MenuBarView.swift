@@ -4,6 +4,10 @@ struct MenuBarView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        if !model.hasInputMonitoring {
+            Button("⚠︎ Input Monitoring Needed — Mappings Inactive…") { model.requestInputMonitoring() }
+            Divider()
+        }
         if model.profiles.isEmpty {
             Text("No mappings yet")
         }

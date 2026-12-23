@@ -5,6 +5,19 @@ struct MainView: View {
     @State private var selection: Profile.ID?
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !model.hasInputMonitoring {
+                PermissionBanner()
+            }
+            splitView
+        }
+        .frame(minWidth: 1100, minHeight: 640)
+        .onAppear {
+            if selection == nil { selection = model.profiles.first?.id }
+        }
+    }
+
+    private var splitView: some View {
         NavigationSplitView {
             List(selection: $selection) {
                 ForEach($model.profiles) { $profile in
@@ -74,10 +87,6 @@ struct MainView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 1100, minHeight: 640)
-        .onAppear {
-            if selection == nil { selection = model.profiles.first?.id }
-        }
     }
 
     private var templateMenu: some View {
@@ -91,6 +100,33 @@ struct MainView: View {
     private func delete(_ id: Profile.ID) {
         model.deleteProfile(id)
         if selection == id { selection = model.profiles.first?.id }
+    }
+}
+
+private struct PermissionBanner: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title2)
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Mappings won't take effect without Input Monitoring permission")
+                    .fontWeight(.semibold)
+                Text("Allow KeySwapper in System Settings › Privacy & Security › Input Monitoring. If macOS asks, quit and reopen KeySwapper.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Grant Access…") { model.requestInputMonitoring() }
+                .buttonStyle(.borderedProminent)
+            Button("Open System Settings") { model.openInputMonitoringSettings() }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.orange.opacity(0.15))
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
