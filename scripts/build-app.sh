@@ -1,19 +1,37 @@
 #!/bin/bash
-# Builds KeySwapper.app into ./build using only the Swift toolchain (no Xcode project needed).
+# Builds a universal (Apple Silicon + Intel) KeySwapper.app and KeySwapper.zip into ./build,
+# using only the Swift toolchain (no Xcode project needed).
+#
+# Signs with SIGN_IDENTITY, by default a local self-signed certificate created on first use
+# (see make-signing-cert.sh). A stable identity keeps the Input Monitoring permission across
+# rebuilds; SIGN_IDENTITY=- signs ad hoc instead.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 APP="build/KeySwapper.app"
+ZIP="build/KeySwapper.zip"
+DEFAULT_IDENTITY="KeySwapper Local Signing"
+SIGN_IDENTITY="${SIGN_IDENTITY:-$DEFAULT_IDENTITY}"
 VERSION="1.0"
+# Distinct per build, so every build is identifiable (and gets its own code signature).
+BUILD="$(date +%Y%m%d%H%M%S)"
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/KeySwapper"
+if [ "$SIGN_IDENTITY" = "$DEFAULT_IDENTITY" ]; then
+  ./scripts/make-signing-cert.sh "$DEFAULT_IDENTITY"
+fi
+
+BINARIES=()
+for arch in arm64 x86_64; do
+  triple="$arch-apple-macosx13.0"
+  swift build -c release --triple "$triple"
+  BINARIES+=("$(swift build -c release --triple "$triple" --show-bin-path)/KeySwapper")
+done
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/KeySwapper"
+lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/KeySwapper"
 cp Assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -28,7 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-  <key>CFBundleVersion</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUILD}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -36,7 +54,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature so macOS accepts the bundle (and its login item) locally.
-codesign --force --sign - "$APP"
+codesign --force --sign "$SIGN_IDENTITY" "$APP"
 
-echo "Built $APP"
+# ditto keeps the bundle's signature and metadata intact, unlike plain zip.
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
+
+echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/KeySwapper")), signed with \"$SIGN_IDENTITY\""
+echo "Built $ZIP"
