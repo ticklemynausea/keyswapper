@@ -1,0 +1,325 @@
+import SwiftUI
+
+struct MainView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var selection: Profile.ID?
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                ForEach($model.profiles) { $profile in
+                    HStack(spacing: 8) {
+                        Toggle("Enabled", isOn: $profile.enabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(profile.name)
+                            Text(model.targetDescription(profile.target))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tag(profile.id)
+                    .contextMenu {
+                        Button("Delete", role: .destructive) { delete(profile.id) }
+                    }
+                }
+                .onMove { model.profiles.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .onDeleteCommand { if let selection { delete(selection) } }
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 4) {
+                    Button {
+                        selection = model.addProfile(from: Profile.templates[0])
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .keyboardShortcut("n")
+                    .help("New mapping (⌘N)")
+
+                    Button {
+                        if let selection { delete(selection) }
+                    } label: {
+                        Image(systemName: "minus")
+                    }
+                    .disabled(selection == nil)
+                    .help("Delete mapping")
+
+                    Spacer()
+
+                    templateMenu
+                        .fixedSize()
+                }
+                .buttonStyle(.borderless)
+                .padding(10)
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+        } detail: {
+            if let selection, let profile = model.binding(for: selection) {
+                ProfileEditor(profile: profile)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.tertiary)
+                    Text(model.profiles.isEmpty ? "No mappings yet" : "Select a mapping")
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Button("New Mapping") { selection = model.addProfile(from: Profile.templates[0]) }
+                        templateMenu.fixedSize()
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 1100, minHeight: 640)
+        .onAppear {
+            if selection == nil { selection = model.profiles.first?.id }
+        }
+    }
+
+    private var templateMenu: some View {
+        Menu("From Template") {
+            ForEach(Profile.templates.dropFirst()) { template in
+                Button(template.name) { selection = model.addProfile(from: template) }
+            }
+        }
+    }
+
+    private func delete(_ id: Profile.ID) {
+        model.deleteProfile(id)
+        if selection == id { selection = model.profiles.first?.id }
+    }
+}
+
+struct ProfileEditor: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var profile: Profile
+
+    @State private var selectedKey: UInt64?
+    @State private var swapMode = true
+    @StateObject private var detector = KeyDetector()
+    @State private var currentInputSource = InputSource.current
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                keyboardSection
+                mappingList
+                if let error = model.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onAppear { detector.onKey = tap }
+        .onDisappear { detector.stop() }
+        // The editor is reused when another profile is selected; reset per-profile state.
+        .onChange(of: profile.id) { _ in
+            selectedKey = nil
+            detector.stop()
+            detector.onKey = tap
+            currentInputSource = InputSource.current
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                TextField("Name", text: $profile.name)
+                    .textFieldStyle(.plain)
+                    .font(.title.weight(.semibold))
+                Toggle("Enabled", isOn: $profile.enabled)
+                    .toggleStyle(.switch)
+            }
+            HStack(spacing: 20) {
+                Picker("Device", selection: $profile.target) {
+                    Text("All Keyboards").tag(DeviceTarget.allKeyboards)
+                    Divider()
+                    ForEach(deviceOptions, id: \.self) { ref in
+                        Text(deviceLabel(ref)).tag(DeviceTarget.device(ref))
+                    }
+                }
+                .frame(maxWidth: 420)
+
+                Picker("Keyboard", selection: $profile.layout) {
+                    ForEach(KeyboardLayoutKind.allCases) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+
+                Picker("Typing As", selection: $profile.typingAs) {
+                    ForEach(InputSource.allCases) { source in
+                        Text(source == currentInputSource ? "\(source.title) (current)" : source.title).tag(source)
+                    }
+                }
+                .fixedSize()
+                .help("The macOS input source you type with. It decides what a remapped key produces.")
+            }
+        }
+    }
+
+    private var keyboardSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Picker("Click mode", selection: $swapMode) {
+                    Text("Swap Keys").tag(true)
+                    Text("Remap One Way").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+
+                addKeyMenu
+
+                Button {
+                    detector.isListening ? detector.stop() : detector.start()
+                } label: {
+                    Label(detector.isListening ? "Stop Listening" : "Press Keys…",
+                          systemImage: detector.isListening ? "stop.circle" : "keyboard.badge.ellipsis")
+                }
+                .help("Select keys by pressing them on the physical keyboard")
+
+                Text(instructions)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("Keys show what is printed on a \(profile.layout.title) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(profile.typingAs.title) input source when that differs, and → shows what a remapped key types.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            if let error = detector.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+
+            KeyboardView(
+                layout: profile.layout,
+                typingAs: profile.typingAs,
+                showsOutput: choosingDestination,
+                mappings: profile.mappings,
+                selected: selectedKey,
+                addedKeys: profile.visibleAddedKeys,
+                onTap: tap,
+                onRemove: { profile.removeMapping($0) },
+                onRemoveAdded: { usage in
+                    if selectedKey == usage { selectedKey = nil }
+                    profile.removeAddedKey(usage)
+                }
+            )
+        }
+    }
+
+    private var mappingList: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                if profile.mappings.isEmpty {
+                    Text("No keys remapped yet.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(profile.mappings) { mapping in
+                    HStack {
+                        keyDescription(mapping.src, legend: profile.layout.legend(for: mapping.src))
+                            .frame(width: 280, alignment: .leading)
+                        Text("now types")
+                            .foregroundStyle(.secondary)
+                        keyDescription(mapping.dst, legend: profile.typingAs.legend(for: mapping.dst))
+                        Spacer()
+                        Button {
+                            profile.removeMapping(mapping.src)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Remove")
+                    }
+                }
+
+                Divider()
+
+                Button("Clear All Mappings", role: .destructive) { profile.mappings.removeAll() }
+                    .disabled(profile.mappings.isEmpty)
+            }
+            .padding(6)
+        } label: {
+            Text("Mappings").font(.headline)
+        }
+    }
+
+    /// Adds a key this layout does not draw to a row below the keyboard, so it can be assigned.
+    private var addKeyMenu: some View {
+        let shown = Set(profile.visibleAddedKeys)
+        return Menu {
+            ForEach(KeyboardLayout.missingKeys(for: profile.layout), id: \.title) { group in
+                Section(group.title) {
+                    ForEach(group.keys.filter { !shown.contains($0.usage) }) { key in
+                        Button(key.name) { profile.addedKeys.append(key.usage) }
+                    }
+                }
+            }
+        } label: {
+            Label("Add Key", systemImage: "plus.rectangle")
+        }
+        .fixedSize()
+        .help("Add a key that is not drawn on this keyboard, such as F13–F24, keypad or media keys")
+    }
+
+    /// In one-way mode the second click picks what the key should type, so show output legends.
+    private var choosingDestination: Bool {
+        selectedKey != nil && !swapMode
+    }
+
+    private var instructions: String {
+        let verb = detector.isListening ? "press" : "click"
+        if let selectedKey {
+            let legend = profile.layout.legend(for: selectedKey).text
+            return swapMode
+                ? "Now \(verb) the key to swap with \(legend)."
+                : "Now \(verb) the key that \(legend) should type (keys show \(profile.typingAs.title) output)."
+        }
+        return swapMode
+            ? "\(verb.capitalized) two keys to swap them. Right-click a mapped key to remove it."
+            : "\(verb.capitalized) a key, then what it should type. Right-click a mapped key to remove it."
+    }
+
+    private func keyDescription(_ usage: UInt64, legend: KeyLegend) -> some View {
+        HStack(spacing: 6) {
+            Text(legend.text)
+                .font(.body.monospaced().weight(.semibold))
+            Text(HIDKeys.key(usage).name)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func tap(_ usage: UInt64) {
+        guard let source = selectedKey else {
+            selectedKey = usage
+            return
+        }
+        selectedKey = nil
+        guard source != usage else { return }
+        profile.setMapping(source, usage)
+        if swapMode { profile.setMapping(usage, source) }
+        detector.stop()
+    }
+
+    /// Connected keyboards, plus this profile's device if it is currently unplugged.
+    private var deviceOptions: [DeviceRef] {
+        var refs = model.devices.map(\.ref)
+        if case .device(let ref) = profile.target, !refs.contains(ref) {
+            refs.append(ref)
+        }
+        return refs
+    }
+
+    private func deviceLabel(_ ref: DeviceRef) -> String {
+        let suffix = model.isConnected(ref) ? "" : " (not connected)"
+        return "\(ref.name) — \(ref.idString)\(suffix)"
+    }
+}

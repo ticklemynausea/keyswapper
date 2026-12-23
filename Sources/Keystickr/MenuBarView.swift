@@ -1,0 +1,36 @@
+import SwiftUI
+
+struct MenuBarView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if model.profiles.isEmpty {
+            Text("No mappings yet")
+        }
+        ForEach($model.profiles) { $profile in
+            Toggle("\(profile.name) — \(model.targetDescription(profile.target))", isOn: $profile.enabled)
+        }
+
+        Divider()
+
+        Button("Open Keystickr…") { MainWindowController.shared.show() }
+            .keyboardShortcut(",")
+        Button("Reapply Mappings") { model.reapply() }
+        Button("Disable All") { model.disableAll() }
+            .disabled(!model.profiles.contains { $0.enabled })
+
+        if let error = model.lastError {
+            Divider()
+            Text("⚠︎ \(error)")
+        }
+
+        Divider()
+
+        Toggle("Launch at Login", isOn: Binding(
+            get: { model.launchAtLogin },
+            set: { model.launchAtLogin = $0 }
+        ))
+        Button("Quit Keystickr") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}

@@ -1,0 +1,172 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    @Published var profiles: [Profile] {
+        didSet {
+            save()
+            scheduleApply()
+        }
+    }
+    @Published private(set) var devices: [KeyboardDevice] = []
+    @Published var lastError: String?
+
+    private let monitor = DeviceMonitor()
+    private let applier = MappingApplier()
+    private var applyTask: Task<Void, Never>?
+    private var clearedGlobalMappings = false
+
+    private static var storeURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Keystickr", isDirectory: true).appendingPathComponent("profiles.json")
+    }
+
+    private init() {
+        profiles = Self.loadProfiles()
+
+        monitor.onChange = { [weak self] devices in
+            guard let self else { return }
+            self.devices = devices
+            // A (re)connected keyboard is a fresh HID service without our mappings.
+            self.scheduleApply()
+        }
+        monitor.start()
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.monitor.refresh()
+                self?.scheduleApply()
+            }
+        }
+    }
+
+    // MARK: - Persistence
+
+    private static func loadProfiles() -> [Profile] {
+        guard let data = try? Data(contentsOf: storeURL) else { return [] }
+        return (try? JSONDecoder().decode([Profile].self, from: data)) ?? []
+    }
+
+    private func save() {
+        do {
+            let url = Self.storeURL
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(profiles).write(to: url, options: .atomic)
+        } catch {
+            lastError = "Could not save mappings: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Applying
+
+    /// The merged mappings for a device: "All Keyboards" profiles first, device-specific ones override them.
+    func mappings(for device: KeyboardDevice) -> [KeyMapping] {
+        var merged: [UInt64: UInt64] = [:]
+        var order: [UInt64] = []
+        func add(_ profile: Profile) {
+            for mapping in profile.mappings {
+                if merged[mapping.src] == nil { order.append(mapping.src) }
+                merged[mapping.src] = mapping.dst
+            }
+        }
+        for profile in profiles where profile.enabled && profile.target == .allKeyboards { add(profile) }
+        for profile in profiles where profile.enabled && profile.target == .device(device.ref) { add(profile) }
+        return order.map { KeyMapping(src: $0, dst: merged[$0]!) }
+    }
+
+    /// Always pushes the full state: hidutil calls are cheap, and skipping "unchanged" plans
+    /// can leave a keyboard out of sync with what is shown.
+    func scheduleApply() {
+        applyTask?.cancel()
+        applyTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.applyNow()
+        }
+    }
+
+    func reapply() {
+        monitor.refresh()
+        scheduleApply()
+    }
+
+    private func applyNow() async {
+        var steps: [MappingApplier.Step] = []
+        if !clearedGlobalMappings {
+            // Drop device-independent mappings left behind by keystickr.sh or earlier sessions.
+            steps.append(.init(device: nil, mappings: []))
+            clearedGlobalMappings = true
+        }
+        steps += devices.map { .init(device: $0, mappings: mappings(for: $0)) }
+
+        let errors = await applier.apply(steps)
+        lastError = errors.isEmpty ? nil : errors.joined(separator: "\n")
+    }
+
+    // MARK: - Profiles
+
+    func binding(for id: Profile.ID) -> Binding<Profile>? {
+        guard let initial = profiles.first(where: { $0.id == id }) else { return nil }
+        return Binding(
+            get: { [weak self] in self?.profiles.first { $0.id == id } ?? initial },
+            set: { [weak self] newValue in
+                guard let self, let index = self.profiles.firstIndex(where: { $0.id == id }) else { return }
+                self.profiles[index] = newValue
+            }
+        )
+    }
+
+    @discardableResult
+    func addProfile(from template: Profile.Template) -> Profile.ID {
+        let profile = Profile(template: template)
+        profiles.append(profile)
+        return profile.id
+    }
+
+    func deleteProfile(_ id: Profile.ID) {
+        profiles.removeAll { $0.id == id }
+    }
+
+    func disableAll() {
+        for index in profiles.indices { profiles[index].enabled = false }
+    }
+
+    func isConnected(_ ref: DeviceRef) -> Bool {
+        devices.contains { $0.ref == ref }
+    }
+
+    func targetDescription(_ target: DeviceTarget) -> String {
+        switch target {
+        case .allKeyboards:
+            return "All keyboards"
+        case .device(let ref):
+            return isConnected(ref) ? ref.name : "\(ref.name) · not connected"
+        }
+    }
+
+    // MARK: - Launch at login
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            objectWillChange.send()
+            do {
+                if newValue {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {
+                lastError = "Could not change login item: \(error.localizedDescription)"
+            }
+        }
+    }
+}
