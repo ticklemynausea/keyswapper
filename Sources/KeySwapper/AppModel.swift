@@ -18,7 +18,6 @@ final class AppModel: ObservableObject {
     private let monitor = DeviceMonitor()
     private let applier = MappingApplier()
     private var applyTask: Task<Void, Never>?
-    private var clearedGlobalMappings = false
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -110,13 +109,10 @@ final class AppModel: ObservableObject {
     }
 
     private func applyNow() async {
-        var steps: [MappingApplier.Step] = []
-        if !clearedGlobalMappings {
-            // Drop device-independent mappings left behind by keystickr.sh or earlier sessions.
-            steps.append(.init(device: nil, mappings: []))
-            clearedGlobalMappings = true
-        }
-        steps += devices.map { .init(device: $0, mappings: mappings(for: $0)) }
+        // Only per-device mappings: a device-independent `hidutil --set` issued alongside them
+        // left keyboards reporting mappings that had no effect. Per-device mappings take
+        // precedence over device-independent ones anyway.
+        let steps = devices.map { MappingApplier.Step(device: $0, mappings: mappings(for: $0)) }
 
         let errors = await applier.apply(steps)
         lastError = errors.isEmpty ? nil : errors.joined(separator: "\n")

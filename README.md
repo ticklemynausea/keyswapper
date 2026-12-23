@@ -68,7 +68,7 @@ For example, on a Portuguese Apple keyboard used with the U.S. input source, rem
 
 - Mappings are applied with `/usr/bin/hidutil property --matching '{"VendorID":…,"ProductID":…}' --set '{"UserKeyMapping":[…]}'`, so remapping happens inside macOS's own HID event system.
 - Keyboards are discovered by reading the IORegistry, which needs no permission. KeySwapper also subscribes to plug and unplug notifications and to wake from sleep, and reapplies mappings since `hidutil` mappings do not survive reconnecting or rebooting.
-- KeySwapper owns the `UserKeyMapping` of every connected keyboard: at launch it clears device-independent mappings, then sets each keyboard to exactly what is enabled in the app.
+- KeySwapper owns the `UserKeyMapping` of every connected keyboard: it sets each keyboard to exactly what is enabled in the app. Device-independent mappings (such as those set by the legacy script without `--device-*`) are left alone; per-device mappings take precedence over them.
 - Mappings are saved in `~/Library/Application Support/KeySwapper/profiles.json`.
 
 ### Permissions

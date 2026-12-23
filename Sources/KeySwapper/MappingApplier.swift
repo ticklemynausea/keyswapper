@@ -4,7 +4,7 @@ import Foundation
 /// Mappings live in the HID event system itself; no process sits between the keyboard and the OS.
 final class MappingApplier {
     struct Step {
-        let device: KeyboardDevice?
+        let device: KeyboardDevice
         let mappings: [KeyMapping]
     }
 
@@ -16,7 +16,7 @@ final class MappingApplier {
             queue.async {
                 let errors = steps.compactMap { step -> String? in
                     guard let error = Self.run(step) else { return nil }
-                    return "\(step.device?.name ?? "All devices"): \(error)"
+                    return "\(step.device.name): \(error)"
                 }
                 continuation.resume(returning: errors)
             }
@@ -27,11 +27,11 @@ final class MappingApplier {
         let mappingList = step.mappings.map {
             ["HIDKeyboardModifierMappingSrc": $0.src, "HIDKeyboardModifierMappingDst": $0.dst]
         }
-        var arguments = ["property"]
-        if let device = step.device {
-            arguments += ["--matching", json(["VendorID": device.vendorID, "ProductID": device.productID])]
-        }
-        arguments += ["--set", json(["UserKeyMapping": mappingList])]
+        let arguments = [
+            "property",
+            "--matching", json(["VendorID": step.device.vendorID, "ProductID": step.device.productID]),
+            "--set", json(["UserKeyMapping": mappingList]),
+        ]
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
