@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: swift test
+
+      # Ad-hoc signed: the local signing certificate only exists on your Macs, so
+      # Input Monitoring has to be granted again for each CI build.
+      - name: Build app
+        run: SIGN_IDENTITY=- ./scripts/build-app.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeySwapper
+          path: build/KeySwapper.zip
