@@ -46,6 +46,11 @@ jobs:
           else
             SIGN_IDENTITY=- ./scripts/build-app.sh
           fi
+          archs="$(lipo -archs build/KeySwapper.app/Contents/MacOS/KeySwapper)"
+          if [ "$archs" != "x86_64 arm64" ]; then
+            echo "::error::The app must be universal (x86_64 arm64), but contains: $archs"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
