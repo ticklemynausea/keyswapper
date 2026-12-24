@@ -8,7 +8,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel runners queue far less than Apple Silicon ones; the app is built universal either way.
+    runs-on: macos-15-intel
     permissions:
       contents: write
     env:
