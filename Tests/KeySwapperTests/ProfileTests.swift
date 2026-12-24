@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import KeySwapper
 
+/// `Profile(name:)` reads the current input source, which macOS only allows on the main thread.
+@MainActor
 struct ProfileTests {
     let k = HIDKeys.kb
 
