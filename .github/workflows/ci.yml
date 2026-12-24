@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -24,3 +26,14 @@ jobs:
         with:
           name: KeySwapper
           path: build/KeySwapper.zip
+
+      # Every push to master becomes a release, with notes listing the changes since the last one.
+      - name: Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" build/KeySwapper.zip \
+            --target "$GITHUB_SHA" \
+            --title "KeySwapper build ${{ github.run_number }}" \
+            --generate-notes
