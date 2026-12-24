@@ -202,7 +202,7 @@ struct ProfileEditor: View {
 
     private var keyboardSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 12) {
                 Picker("Click mode", selection: $swapMode) {
                     Text("Swap Keys").tag(true)
                     Text("Remap One Way").tag(false)
@@ -211,19 +211,17 @@ struct ProfileEditor: View {
                 .labelsHidden()
                 .fixedSize()
 
-                addKeyMenu
-
-                Button {
-                    detector.isListening ? detector.stop() : detector.start()
-                } label: {
-                    Label(detector.isListening ? "Stop Listening" : "Press Keys…",
-                          systemImage: detector.isListening ? "stop.circle" : "keyboard.badge.ellipsis")
-                }
-                .help("Select keys by pressing them on the physical keyboard")
-
                 Text(instructions)
                     .foregroundStyle(.secondary)
             }
+
+            Button {
+                detector.isListening ? detector.stop() : detector.start()
+            } label: {
+                Label(detector.isListening ? "Stop Listening" : "Press Keys…",
+                      systemImage: detector.isListening ? "stop.circle" : "keyboard.badge.ellipsis")
+            }
+            .help("Select keys by pressing them on the physical keyboard")
 
             Text("Keys show what is printed on a \(profile.layout.title) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(profile.typingAs.title) input source when that differs, and → shows what a remapped key types.")
                 .font(.callout)
@@ -240,15 +238,49 @@ struct ProfileEditor: View {
                 showsOutput: choosingDestination,
                 mappings: profile.mappings,
                 selected: selectedKey,
-                addedKeys: profile.visibleAddedKeys,
                 onTap: tap,
-                onRemove: { profile.removeMapping($0) },
-                onRemoveAdded: { usage in
-                    if selectedKey == usage { selectedKey = nil }
-                    profile.removeAddedKey(usage)
-                }
+                onRemove: { profile.removeMapping($0) }
             )
+
+            addedKeysSection
         }
+    }
+
+    /// Keys this layout does not draw: added from a menu, then assigned like any other key.
+    private var addedKeysSection: some View {
+        let keys = profile.visibleAddedKeys
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text("Added Keys")
+                    .font(.headline)
+                addKeyMenu
+                Text(keys.isEmpty
+                     ? "Add keys this keyboard does not show, like F13–F24, keypad or media keys, to assign them."
+                     : "Right-click an added key to remove it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if !keys.isEmpty {
+                AddedKeysView(
+                    layout: profile.layout,
+                    typingAs: profile.typingAs,
+                    showsOutput: choosingDestination,
+                    mappings: profile.mappings,
+                    selected: selectedKey,
+                    keys: keys,
+                    onTap: tap,
+                    onRemove: { profile.removeMapping($0) },
+                    onRemoveAdded: { usage in
+                        if selectedKey == usage { selectedKey = nil }
+                        profile.removeAddedKey(usage)
+                    }
+                )
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06)))
+        .fixedSize()
     }
 
     private var mappingList: some View {

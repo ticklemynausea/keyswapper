@@ -84,70 +84,36 @@ enum KeyboardLayout {
     }
 }
 
-struct KeyboardView: View {
+/// Builds keycaps with the legends, mapping state and actions shared by the keyboard and the added keys.
+private struct KeyCapFactory {
+    static let unit: CGFloat = 42
+    static let spacing: CGFloat = 4
+
     let layout: KeyboardLayoutKind
     let typingAs: InputSource
-    /// Show what each key types under `typingAs` instead of what is printed on it.
     let showsOutput: Bool
-    let mappings: [KeyMapping]
+    let destinations: [UInt64: UInt64]
     let selected: UInt64?
-    /// Keys not drawn by the layout that the user added, shown in a row below it.
-    let addedKeys: [UInt64]
     let onTap: (UInt64) -> Void
     let onRemove: (UInt64) -> Void
-    let onRemoveAdded: (UInt64) -> Void
 
-    private let unit: CGFloat = 42
-    private let spacing: CGFloat = 4
-
-    var body: some View {
-        let destinations = Dictionary(mappings.map { ($0.src, $0.dst) }, uniquingKeysWith: { _, last in last })
-        VStack(alignment: .leading, spacing: spacing) {
-            ForEach(Array(KeyboardLayout.rows(for: layout).enumerated()), id: \.offset) { index, row in
-                HStack(spacing: spacing) {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, item in
-                        switch item {
-                        case .gap(let width):
-                            Color.clear.frame(width: points(width), height: unit)
-                        case .key(let usage, let width):
-                            keyCap(usage, width: width, destinations: destinations)
-                        }
-                    }
-                }
-                // Extra space below the function row, like a real keyboard.
-                .padding(.bottom, index == 0 ? 8 : 0)
-            }
-
-            if !addedKeys.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Added Keys")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    // Rows of at most a keyboard's width.
-                    ForEach(Array(stride(from: 0, to: addedKeys.count, by: 18)), id: \.self) { start in
-                        HStack(spacing: spacing) {
-                            ForEach(addedKeys[start..<min(start + 18, addedKeys.count)], id: \.self) { usage in
-                                keyCap(usage, width: 1, destinations: destinations, removeFromKeyboard: { onRemoveAdded(usage) })
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 8)
-            }
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06)))
-        .fixedSize()
+    init(layout: KeyboardLayoutKind, typingAs: InputSource, showsOutput: Bool, mappings: [KeyMapping],
+         selected: UInt64?, onTap: @escaping (UInt64) -> Void, onRemove: @escaping (UInt64) -> Void) {
+        self.layout = layout
+        self.typingAs = typingAs
+        self.showsOutput = showsOutput
+        self.destinations = Dictionary(mappings.map { ($0.src, $0.dst) }, uniquingKeysWith: { _, last in last })
+        self.selected = selected
+        self.onTap = onTap
+        self.onRemove = onRemove
     }
 
-    private func keyCap(
-        _ usage: UInt64, width: CGFloat, destinations: [UInt64: UInt64], removeFromKeyboard: (() -> Void)? = nil
-    ) -> some View {
+    func keyCap(_ usage: UInt64, width: CGFloat, removeFromKeyboard: (() -> Void)? = nil) -> some View {
         KeyCap(
             key: HIDKeys.key(usage),
             legend: showsOutput ? typingAs.legend(for: usage) : layout.legend(for: usage),
-            width: points(width),
-            height: unit,
+            width: Self.points(width),
+            height: Self.unit,
             mappedTo: destinations[usage].map(HIDKeys.key),
             mappedLegend: destinations[usage].map(typingAs.legend(for:)),
             typedLegend: showsOutput ? nil : typedDifference(usage),
@@ -168,8 +134,74 @@ struct KeyboardView: View {
     }
 
     /// Width so that rows of mixed key sizes line up, accounting for inter-key spacing.
-    private func points(_ units: CGFloat) -> CGFloat {
+    static func points(_ units: CGFloat) -> CGFloat {
         units * unit + (units - 1) * spacing
+    }
+}
+
+struct KeyboardView: View {
+    let layout: KeyboardLayoutKind
+    let typingAs: InputSource
+    /// Show what each key types under `typingAs` instead of what is printed on it.
+    let showsOutput: Bool
+    let mappings: [KeyMapping]
+    let selected: UInt64?
+    let onTap: (UInt64) -> Void
+    let onRemove: (UInt64) -> Void
+
+    var body: some View {
+        let factory = KeyCapFactory(layout: layout, typingAs: typingAs, showsOutput: showsOutput,
+                                    mappings: mappings, selected: selected, onTap: onTap, onRemove: onRemove)
+        VStack(alignment: .leading, spacing: KeyCapFactory.spacing) {
+            ForEach(Array(KeyboardLayout.rows(for: layout).enumerated()), id: \.offset) { index, row in
+                HStack(spacing: KeyCapFactory.spacing) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, item in
+                        switch item {
+                        case .gap(let width):
+                            Color.clear.frame(width: KeyCapFactory.points(width), height: KeyCapFactory.unit)
+                        case .key(let usage, let width):
+                            factory.keyCap(usage, width: width)
+                        }
+                    }
+                }
+                // Extra space below the function row, like a real keyboard.
+                .padding(.bottom, index == 0 ? 8 : 0)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06)))
+        .fixedSize()
+    }
+}
+
+/// Keys the layout does not draw, added by the user so they can be assigned like any other.
+struct AddedKeysView: View {
+    let layout: KeyboardLayoutKind
+    let typingAs: InputSource
+    let showsOutput: Bool
+    let mappings: [KeyMapping]
+    let selected: UInt64?
+    let keys: [UInt64]
+    let onTap: (UInt64) -> Void
+    let onRemove: (UInt64) -> Void
+    let onRemoveAdded: (UInt64) -> Void
+
+    /// About a keyboard's width per row.
+    private let perRow = 18
+
+    var body: some View {
+        let factory = KeyCapFactory(layout: layout, typingAs: typingAs, showsOutput: showsOutput,
+                                    mappings: mappings, selected: selected, onTap: onTap, onRemove: onRemove)
+        VStack(alignment: .leading, spacing: KeyCapFactory.spacing) {
+            ForEach(Array(stride(from: 0, to: keys.count, by: perRow)), id: \.self) { start in
+                HStack(spacing: KeyCapFactory.spacing) {
+                    ForEach(keys[start..<min(start + perRow, keys.count)], id: \.self) { usage in
+                        factory.keyCap(usage, width: 1, removeFromKeyboard: { onRemoveAdded(usage) })
+                    }
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 
