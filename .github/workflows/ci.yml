@@ -11,16 +11,41 @@ jobs:
     runs-on: macos-15
     permissions:
       contents: write
+    env:
+      # Secrets are not available to pull requests from forks; those are built ad hoc.
+      HAS_SIGNING_CERT: ${{ secrets.SIGNING_CERT_P12 != '' }}
+      # What macOS ties the Input Monitoring permission to. Releases must match it exactly,
+      # or installing them would leave a stale grant that looks enabled but does nothing.
+      DESIGNATED_REQUIREMENT: identifier "com.keyswapper.KeySwapper" and certificate leaf = H"878a0305b019ceb372af76a6fcefc8781796e805"
     steps:
       - uses: actions/checkout@v4
 
       - name: Test
         run: swift test
 
-      # Ad-hoc signed: the local signing certificate only exists on your Macs, so
-      # Input Monitoring has to be granted again for each CI build.
+      - name: Import signing certificate
+        if: env.HAS_SIGNING_CERT == 'true'
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "" "$keychain"
+          echo "$SIGNING_CERT_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
       - name: Build app
-        run: SIGN_IDENTITY=- ./scripts/build-app.sh
+        run: |
+          if [ "$HAS_SIGNING_CERT" = true ]; then
+            ./scripts/build-app.sh
+          else
+            SIGN_IDENTITY=- ./scripts/build-app.sh
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -33,6 +58,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          actual="$(codesign -d -r- build/KeySwapper.app 2>&1 | sed -n 's/^designated => //p')"
+          if [ "$actual" != "$DESIGNATED_REQUIREMENT" ]; then
+            echo "::error::Not releasing: the app is not signed with the KeySwapper Local Signing certificate ($actual)"
+            exit 1
+          fi
           gh release create "build-${{ github.run_number }}" build/KeySwapper.zip \
             --target "$GITHUB_SHA" \
             --title "KeySwapper build ${{ github.run_number }}" \
