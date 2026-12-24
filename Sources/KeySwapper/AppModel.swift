@@ -54,9 +54,7 @@ final class AppModel: ObservableObject {
 
         // Permission changes in System Settings send no notification; poll while it is missing,
         // and check whenever the app comes to the front.
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshPermissions() }
-        }
+        updatePermissionPolling()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -74,8 +72,22 @@ final class AppModel: ObservableObject {
         let granted = Self.checkInputMonitoring()
         guard granted != hasInputMonitoring else { return }
         hasInputMonitoring = granted
+        updatePermissionPolling()
         // Mappings applied before the permission was granted may have been ignored.
         if granted { scheduleApply() }
+    }
+
+    /// Polls only while the permission is missing. Once granted, a revocation is caught
+    /// when the app next comes to the front.
+    private func updatePermissionPolling() {
+        if hasInputMonitoring {
+            permissionTimer?.invalidate()
+            permissionTimer = nil
+        } else if permissionTimer == nil {
+            permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.refreshPermissions() }
+            }
+        }
     }
 
     /// Shows the system prompt the first time; once denied, macOS only allows changing it in System Settings.
