@@ -11,7 +11,8 @@ set -euo pipefail
 NAME="${1:-KeySwapper Local Signing}"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
-if security find-certificate -c "$NAME" "$KEYCHAIN" >/dev/null 2>&1; then
+# Searches every keychain in the search list, so an imported certificate (as in CI) counts too.
+if security find-certificate -c "$NAME" >/dev/null 2>&1; then
   echo "Certificate \"$NAME\" already exists."
   exit 0
 fi
