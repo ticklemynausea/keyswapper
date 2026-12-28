@@ -54,7 +54,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign "$SIGN_IDENTITY" "$APP"
+# The hardened runtime stops other processes from injecting code that would inherit the Input
+# Monitoring permission. It does not change the designated requirement the permission is tied to.
+codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP"
 
 # ditto keeps the bundle's signature and metadata intact, unlike plain zip.
 rm -f "$ZIP"
