@@ -32,7 +32,7 @@ That makes Caps Lock act as Escape on one keyboard — powerful, but hardly frie
 - **Swap or remap keys** by clicking them on a drawn keyboard, or by pressing them.
 - **Per keyboard**: mappings apply to all keyboards or to one specific keyboard, so a Windows mechanical keyboard and a MacBook's built-in one can each get their own.
 - **Save and toggle** sets of mappings from the editor or the menu bar.
-- **Layout aware**: English (US/UK) and Portuguese layouts, with keys labeled by what is printed on them and by what they actually type with your input source.
+- **Layout aware**: any macOS keyboard layout, with keys labeled by what is printed on them and by what they actually type with your input source.
 - **Stays applied**: `hidutil` mappings are lost when a keyboard reconnects or the Mac restarts; KeySwapper reapplies them automatically.
 
 ## Getting started

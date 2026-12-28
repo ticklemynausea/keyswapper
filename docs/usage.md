@@ -5,7 +5,7 @@ KeySwapper lives in the menu bar (two keycaps with swap arrows). Opening the app
 ## Creating a mapping
 
 1. Click **+** in the sidebar, or choose a template such as *Windows Keyboard (swap ⌘/⌥)*. New mappings start disabled, so you can edit them before they take effect.
-2. Choose the **Device** it applies to (*All Keyboards* or one keyboard), the **Physical Layout** printed on your keys and the macOS **Input Source** you type with.
+2. Choose the **Device** it applies to (*All Keyboards* or one keyboard) and the **Physical Layout** printed on your keys. Both layout pickers list every keyboard layout in macOS, with the ones enabled in macOS first; type in the search field to find one. The keyboard's shape is set with **ANSI / ISO** and **PC / Apple** above the keys.
 3. Edit the keyboard:
    - **Swap Keys**: click two keys and they swap.
    - **Remap One Way**: click a key, then what it should type. While you pick the target, keys show what they type with your input source.
@@ -22,12 +22,14 @@ Several mappings can be enabled at once. When they overlap, mappings for a speci
 
 A remap makes a physical key send another key's code; what that code types depends on the input source selected in macOS. KeySwapper keeps the two apart:
 
-- **Physical Layout** is what is printed on your keys and decides how the keyboard is drawn: English (US), English (UK), Português (PT) or Português (PT, Apple).
-- **Input Source** is your macOS input source (U.S., British or Portuguese; the current one is marked). Keys that type something different from their printed legend get a small orange label, and remapped keys show **→** with what they type now.
+- **Physical Layout** is the macOS keyboard layout matching what is printed on your keys (for example *Portuguese* or *British – PC*). The shape (**ANSI / ISO**, **PC / Apple**) decides how the keyboard is drawn; picking a layout sets ANSI or ISO to what it is usually sold with.
+- **Input Source** follows the input source selected in macOS (marked *current*) and updates when you switch. Pick another layout to preview what keys would type with it; that choice is not saved. Keys that type something different from their printed legend get a small orange label, and remapped keys show **→** with what they type now.
 
 For example, on a Portuguese Apple keyboard used with the U.S. input source, remapping the **§ ±** key to type **` ~** shows **§ → `** on that key.
 
-Apple ISO keyboards report § with the code PC keyboards use for the key next to Left Shift (and the other way round), which is why there is a separate *Português (PT, Apple)* layout.
+Apple ISO keyboards report § with the code PC keyboards use for the key next to Left Shift (and the other way round), which is why the **PC / Apple** choice matters on ISO keyboards.
+
+Profiles saved by earlier versions keep their layout: English (US) becomes *U.S.*, English (UK) *British – PC*, and both Portuguese layouts *Portuguese* (macOS has no Portuguese PC layout, so a few keycaps on PC Portuguese keyboards differ).
 
 ## Permissions
 

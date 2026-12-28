@@ -186,7 +186,11 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func addProfile(from template: Profile.Template) -> Profile.ID {
-        let profile = Profile(template: template)
+        var profile = Profile(template: template)
+        // Start from the layout the user types with, which usually matches what is printed on the keys.
+        let catalog = LayoutCatalog.shared
+        profile.layoutID = catalog.currentID
+        profile.shape.iso = catalog.defaultISO(for: catalog.currentID)
         profiles.append(profile)
         return profile.id
     }

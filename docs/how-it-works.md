@@ -47,10 +47,11 @@ Sources/KeySwapper/           SwiftUI + AppKit app (Swift package)
   DeviceMonitor.swift           keyboard discovery and plug/unplug notifications (IOKit)
   MappingApplier.swift          runs hidutil
   KeyDetector.swift             Press Keys (IOHIDManager)
-  KeyboardView.swift            keyboard layouts and keycaps
-  KeyLegends.swift              printed and typed legends per layout / input source
+  KeyboardView.swift            keyboard drawing (ANSI/ISO, PC/Apple) and keycaps
+  KeyboardLayouts.swift         macOS keyboard layouts and input sources, legends from them
+  KeyLegends.swift              labels for keys that type no character
   HIDKeys.swift                 HID usages and key names
-  Models.swift                  mappings, layouts, devices
+  Models.swift                  mappings, profiles, devices
   MainView.swift                editor window
   MenuBarView.swift             menu bar menu
   MenuBarIcon.swift             menu bar icon, drawn in code

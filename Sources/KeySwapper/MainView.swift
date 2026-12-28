@@ -138,7 +138,9 @@ struct ProfileEditor: View {
     @State private var selectedKey: UInt64?
     @State private var swapMode = true
     @StateObject private var detector = KeyDetector()
-    @State private var currentInputSource = InputSource.current
+    @ObservedObject private var catalog = LayoutCatalog.shared
+    /// An input source picked to preview what keys would type; nil follows the one selected in macOS.
+    @State private var previewInputSource: String?
 
     var body: some View {
         ScrollView {
@@ -162,7 +164,6 @@ struct ProfileEditor: View {
             selectedKey = nil
             detector.stop()
             detector.onKey = tap
-            currentInputSource = InputSource.current
         }
     }
 
@@ -185,19 +186,19 @@ struct ProfileEditor: View {
                 }
                 .frame(maxWidth: 420)
 
-                Picker("Physical Layout", selection: $profile.layout) {
-                    ForEach(KeyboardLayoutKind.allCases) { Text($0.title).tag($0) }
+                LayoutPicker(title: "Physical Layout", label: catalog.name(for: profile.layoutID),
+                             selection: profile.layoutID) { id in
+                    guard let id else { return }
+                    profile.layoutID = id
+                    profile.shape.iso = catalog.defaultISO(for: id)
                 }
-                .fixedSize()
                 .help("The layout printed on your keyboard's keys.")
 
-                Picker("Input Source", selection: $profile.typingAs) {
-                    ForEach(InputSource.allCases) { source in
-                        Text(source == currentInputSource ? "\(source.title) (current)" : source.title).tag(source)
-                    }
+                LayoutPicker(title: "Input Source", label: inputSourceLabel, selection: previewInputSource,
+                             followTitle: "Follow macOS (\(catalog.name(for: catalog.currentID)))") { id in
+                    previewInputSource = id
                 }
-                .fixedSize()
-                .help("The macOS input source you type with (System Settings › Keyboard › Input Sources). It only changes what keys show here; mappings work the same with any input source.")
+                .help("The macOS input source you type with (System Settings › Keyboard › Input Sources). It follows macOS; pick another to preview it. It only changes what keys show here; mappings work the same with any input source.")
             }
         }
     }
@@ -232,13 +233,29 @@ struct ProfileEditor: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Text("Keyboard (\(profile.layout.title), \(profile.typingAs.title))")
+                    Text("Keyboard (\(catalog.name(for: profile.layoutID)), \(catalog.name(for: typedLayoutID)))")
                         .font(.headline)
-                    HelpButton(text: Text("Keys show what is printed on your \(profile.layout.title) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(profile.typingAs.title) input source when that differs, and → shows what a remapped key types."))
+                    HelpButton(text: Text("Keys show what is printed on your \(catalog.name(for: profile.layoutID)) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(catalog.name(for: typedLayoutID)) input source when that differs, and → shows what a remapped key types. ANSI or ISO and PC or Apple set the keyboard's shape."))
+                    Spacer(minLength: 20)
+                    Picker("Shape", selection: $profile.shape.iso) {
+                        Text("ANSI").tag(false)
+                        Text("ISO").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("ISO keyboards have an extra key beside Left Shift and a tall Return key.")
+                    Picker("Modifiers", selection: $profile.shape.apple) {
+                        Text("PC").tag(false)
+                        Text("Apple").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Apple keyboards have fn and the ⌃ ⌥ ⌘ modifier order.")
                 }
                 KeyboardView(
-                    layout: profile.layout,
-                    typingAs: profile.typingAs,
+                    labels: labels,
                     showsOutput: choosingDestination,
                     mappings: profile.mappings,
                     selected: selectedKey,
@@ -267,8 +284,7 @@ struct ProfileEditor: View {
             }
             if !keys.isEmpty {
                 AddedKeysView(
-                    layout: profile.layout,
-                    typingAs: profile.typingAs,
+                    labels: labels,
                     showsOutput: choosingDestination,
                     mappings: profile.mappings,
                     selected: selectedKey,
@@ -296,11 +312,11 @@ struct ProfileEditor: View {
                 }
                 ForEach(profile.mappings) { mapping in
                     HStack {
-                        keyDescription(mapping.src, legend: profile.layout.legend(for: mapping.src))
+                        keyDescription(mapping.src, legend: labels.printed(mapping.src))
                             .frame(width: 280, alignment: .leading)
                         Text("now types")
                             .foregroundStyle(.secondary)
-                        keyDescription(mapping.dst, legend: profile.typingAs.legend(for: mapping.dst))
+                        keyDescription(mapping.dst, legend: labels.typed(mapping.dst))
                         Spacer()
                         Button {
                             profile.removeMapping(mapping.src)
@@ -328,7 +344,7 @@ struct ProfileEditor: View {
     private var addKeyMenu: some View {
         let shown = Set(profile.visibleAddedKeys)
         return Menu {
-            ForEach(KeyboardLayout.missingKeys(for: profile.layout), id: \.title) { group in
+            ForEach(KeyboardLayout.missingKeys(for: profile.shape), id: \.title) { group in
                 Section(group.title) {
                     ForEach(group.keys.filter { !shown.contains($0.usage) }) { key in
                         Button(key.name) { profile.addedKeys.append(key.usage) }
@@ -342,6 +358,16 @@ struct ProfileEditor: View {
         .help("Add a key that is not drawn on this keyboard, such as F13–F24, keypad or media keys")
     }
 
+    private var typedLayoutID: String { previewInputSource ?? catalog.currentID }
+
+    private var labels: KeyLabels {
+        KeyLabels(shape: profile.shape, printedLayoutID: profile.layoutID, typedLayoutID: typedLayoutID)
+    }
+
+    private var inputSourceLabel: String {
+        previewInputSource.map(catalog.name(for:)) ?? "\(catalog.name(for: catalog.currentID)) (current)"
+    }
+
     /// In one-way mode the second click picks what the key should type, so show output legends.
     private var choosingDestination: Bool {
         selectedKey != nil && !swapMode
@@ -350,10 +376,10 @@ struct ProfileEditor: View {
     private var instructions: String {
         let verb = detector.isListening ? "press" : "click"
         if let selectedKey {
-            let legend = profile.layout.legend(for: selectedKey).text
+            let legend = labels.printed(selectedKey).text
             return swapMode
                 ? "Now \(verb) the key to swap with \(legend)."
-                : "Now \(verb) the key that \(legend) should type (keys show \(profile.typingAs.title) output)."
+                : "Now \(verb) the key that \(legend) should type (keys show \(catalog.name(for: typedLayoutID)) output)."
         }
         return swapMode
             ? "\(verb.capitalized) two keys to swap them. Right-click a mapped key to remove it."
@@ -414,5 +440,118 @@ private struct HelpButton: View {
                 .frame(width: 320)
                 .padding(12)
         }
+    }
+}
+
+/// A button showing the chosen keyboard layout; clicking it opens a searchable list of macOS's layouts,
+/// with the enabled input sources first and the rest grouped by language.
+private struct LayoutPicker: View {
+    let title: String
+    let label: String
+    let selection: String?
+    /// When set, a first row selects nil, meaning "follow macOS".
+    var followTitle: String?
+    let onSelect: (String?) -> Void
+
+    @ObservedObject private var catalog = LayoutCatalog.shared
+    @State private var isShown = false
+    @State private var search = ""
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Button { isShown.toggle() } label: {
+                HStack(spacing: 4) {
+                    Text(label)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+            }
+            .popover(isPresented: $isShown, arrowEdge: .bottom) { list }
+        }
+        .fixedSize()
+    }
+
+    private var list: some View {
+        VStack(spacing: 8) {
+            TextField("Search layouts", text: $search)
+                .textFieldStyle(.roundedBorder)
+            // A plain scrolling list: headers scroll away and rows have no separators, like a menu.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let followTitle, search.isEmpty {
+                        row(followTitle, id: nil)
+                    }
+                    let enabled = catalog.enabledIDs.filter { matches(catalog.name(for: $0), language: nil) }
+                    if !enabled.isEmpty {
+                        header("Enabled in macOS")
+                        ForEach(enabled, id: \.self) { row(catalog.name(for: $0), id: $0) }
+                    }
+                    ForEach(filteredGroups, id: \.language) { group in
+                        header(group.language)
+                        ForEach(group.layouts) { row($0.name, id: $0.id) }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: 320, height: 420)
+    }
+
+    private var filteredGroups: [(language: String, layouts: [LayoutInfo])] {
+        guard !search.isEmpty else { return catalog.groups }
+        return catalog.groups.compactMap { group in
+            let layouts = group.layouts.filter { matches($0.name, language: group.language) }
+            return layouts.isEmpty ? nil : (group.language, layouts)
+        }
+    }
+
+    private func matches(_ name: String, language: String?) -> Bool {
+        search.isEmpty || name.localizedCaseInsensitiveContains(search)
+            || (language?.localizedCaseInsensitiveContains(search) ?? false)
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+    }
+
+    private func row(_ name: String, id: String?) -> some View {
+        LayoutRow(name: name, isSelected: selection == id) {
+            onSelect(id)
+            isShown = false
+        }
+    }
+}
+
+/// A row in the layout list, highlighted under the pointer like a menu item.
+private struct LayoutRow: View {
+    let name: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.semibold))
+                    .opacity(isSelected ? 1 : 0)
+                Text(name)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .foregroundStyle(isHovered ? Color.white : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 5).fill(isHovered ? Color.accentColor : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }

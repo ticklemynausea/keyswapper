@@ -1,44 +1,9 @@
-import Carbon
 import Foundation
 
 struct KeyMapping: Codable, Hashable, Identifiable {
     var src: UInt64
     var dst: UInt64
     var id: UInt64 { src }
-}
-
-enum KeyboardLayoutKind: String, Codable, CaseIterable, Identifiable {
-    case enUS = "en_US"
-    case enUK = "en_UK"
-    case ptPT = "pt_PT"
-    case ptPTApple = "pt_PT_apple"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .enUS: return "English (US)"
-        case .enUK: return "English (UK)"
-        case .ptPT: return "Português (PT)"
-        case .ptPTApple: return "Português (PT, Apple)"
-        }
-    }
-
-    /// ISO keyboards have the extra key next to Left Shift and the tall Return key.
-    var isISO: Bool { self != .enUS }
-
-    /// Apple keyboards: § top-left, ⌃⌥⌘ modifier order and fn.
-    var isApple: Bool { self == .ptPTApple }
-
-    init(from decoder: Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode(String.self)
-        switch raw {
-        // Values saved before locale layouts existed.
-        case "ansi": self = .enUS
-        case "iso": self = .enUK
-        default: self = KeyboardLayoutKind(rawValue: raw) ?? .enUS
-        }
-    }
 }
 
 /// A saved reference to a keyboard. Identity is vendor + product ID; the name is only for display.
@@ -64,41 +29,14 @@ enum DeviceTarget: Codable, Hashable {
     case device(DeviceRef)
 }
 
-/// The macOS input source the user types with; it decides what a remapped key produces.
-enum InputSource: String, Codable, CaseIterable, Identifiable {
-    case us, british, portuguese
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .us: return "U.S."
-        case .british: return "British"
-        case .portuguese: return "Portuguese"
-        }
-    }
-
-    /// The input source currently selected in macOS, if it is one we know.
-    static var current: InputSource? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
-        else { return nil }
-        switch Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String {
-        case "com.apple.keylayout.US": return .us
-        case "com.apple.keylayout.British": return .british
-        case "com.apple.keylayout.Portuguese": return .portuguese
-        default: return nil
-        }
-    }
-}
-
 struct Profile: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var target: DeviceTarget = .allKeyboards
     var enabled = true
-    var layout: KeyboardLayoutKind = .enUS
-    var typingAs: InputSource = .us
+    /// The macOS keyboard layout whose characters are printed on the keys.
+    var layoutID = LayoutCatalog.fallbackID
+    var shape = KeyboardShape()
     var mappings: [KeyMapping] = []
     /// Keys the drawn layout lacks that the user added to assign them.
     var addedKeys: [UInt64] = []
@@ -107,7 +45,10 @@ struct Profile: Codable, Identifiable, Hashable {
     init(name: String) {
         self.name = name
         enabled = false
-        typingAs = InputSource.current ?? .us
+    }
+
+    private enum LegacyKeys: String, CodingKey {
+        case layout
     }
 
     /// Tolerates files saved by older versions, which lack newer fields.
@@ -117,8 +58,13 @@ struct Profile: Codable, Identifiable, Hashable {
         name = try c.decode(String.self, forKey: .name)
         target = try c.decodeIfPresent(DeviceTarget.self, forKey: .target) ?? .allKeyboards
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        layout = try c.decodeIfPresent(KeyboardLayoutKind.self, forKey: .layout) ?? .enUS
-        typingAs = try c.decodeIfPresent(InputSource.self, forKey: .typingAs) ?? .us
+        if let layoutID = try c.decodeIfPresent(String.self, forKey: .layoutID) {
+            self.layoutID = layoutID
+            shape = try c.decodeIfPresent(KeyboardShape.self, forKey: .shape) ?? KeyboardShape()
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            (layoutID, shape) = Self.migrated(try legacy.decodeIfPresent(String.self, forKey: .layout))
+        }
         mappings = try c.decodeIfPresent([KeyMapping].self, forKey: .mappings) ?? []
         addedKeys = try c.decodeIfPresent([UInt64].self, forKey: .addedKeys) ?? []
     }
@@ -135,7 +81,7 @@ struct Profile: Codable, Identifiable, Hashable {
 
     /// Added keys plus any undrawn key a mapping uses, so every mapped key stays visible.
     var visibleAddedKeys: [UInt64] {
-        let drawn = KeyboardLayout.drawnUsages(for: layout)
+        let drawn = KeyboardLayout.drawnUsages(for: shape)
         var keys = addedKeys.filter { !drawn.contains($0) }
         for usage in mappings.flatMap({ [$0.src, $0.dst] }) where !drawn.contains(usage) && !keys.contains(usage) {
             keys.append(usage)
@@ -147,6 +93,17 @@ struct Profile: Codable, Identifiable, Hashable {
     mutating func removeAddedKey(_ usage: UInt64) {
         addedKeys.removeAll { $0 == usage }
         mappings.removeAll { $0.src == usage || $0.dst == usage }
+    }
+
+    /// The macOS layout and shape for a layout saved by versions with four built-in layouts.
+    /// macOS has no Portuguese PC layout, so `pt_PT` uses the Apple one on a PC keyboard.
+    static func migrated(_ legacyLayout: String?) -> (layoutID: String, shape: KeyboardShape) {
+        switch legacyLayout {
+        case "en_UK", "iso": return ("com.apple.keylayout.British-PC", KeyboardShape(iso: true, apple: false))
+        case "pt_PT": return ("com.apple.keylayout.Portuguese", KeyboardShape(iso: true, apple: false))
+        case "pt_PT_apple": return ("com.apple.keylayout.Portuguese", KeyboardShape(iso: true, apple: true))
+        default: return (LayoutCatalog.fallbackID, KeyboardShape())
+        }
     }
 }
 

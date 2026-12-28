@@ -10,9 +10,9 @@ enum KeyboardLayout {
     private static func k(_ usage: UInt64, _ width: CGFloat = 1) -> LayoutItem { .key(HIDKeys.kb(usage), width) }
     private static func keys(_ usages: [UInt64]) -> [LayoutItem] { usages.map { k($0) } }
 
-    static func rows(for kind: KeyboardLayoutKind) -> [[LayoutItem]] {
-        let iso = kind.isISO
-        let apple = kind.isApple
+    static func rows(for shape: KeyboardShape) -> [[LayoutItem]] {
+        let iso = shape.iso
+        let apple = shape.apple
         // Apple ISO keyboards swap these two keys' usages relative to PC keyboards.
         let topLeft: UInt64 = apple ? 0x64 : 0x35
         let besideShift: UInt64 = apple ? 0x35 : 0x64
@@ -59,17 +59,17 @@ enum KeyboardLayout {
         return [functionRow, numberRow, topRow, homeRow, bottomRow, spaceRow]
     }
 
-    static func drawnUsages(for kind: KeyboardLayoutKind) -> Set<UInt64> {
+    static func drawnUsages(for shape: KeyboardShape) -> Set<UInt64> {
         var drawn = Set<UInt64>()
-        for row in rows(for: kind) {
+        for row in rows(for: shape) {
             for case .key(let usage, _) in row { drawn.insert(usage) }
         }
         return drawn
     }
 
     /// Keys the drawn layout lacks, grouped for the Add Key menu.
-    static func missingKeys(for kind: KeyboardLayoutKind) -> [(title: String, keys: [HIDKey])] {
-        let drawn = drawnUsages(for: kind)
+    static func missingKeys(for shape: KeyboardShape) -> [(title: String, keys: [HIDKey])] {
+        let drawn = drawnUsages(for: shape)
         let missing = HIDKeys.all.filter { !drawn.contains($0.usage) }
         let isFunctionKey: (HIDKey) -> Bool = { (HIDKeys.kb(0x68)...HIDKeys.kb(0x73)).contains($0.usage) }
         let isKeypad: (HIDKey) -> Bool = {
@@ -84,23 +84,38 @@ enum KeyboardLayout {
     }
 }
 
+/// What keys show: the characters printed on them, and the ones they type with the input source.
+@MainActor
+struct KeyLabels {
+    let shape: KeyboardShape
+    let printedLayoutID: String
+    let typedLayoutID: String
+
+    func printed(_ usage: UInt64) -> KeyLegend {
+        LayoutCatalog.shared.legend(for: usage, layoutID: printedLayoutID, shape: shape)
+    }
+
+    func typed(_ usage: UInt64) -> KeyLegend {
+        LayoutCatalog.shared.legend(for: usage, layoutID: typedLayoutID, shape: shape)
+    }
+}
+
 /// Builds keycaps with the legends, mapping state and actions shared by the keyboard and the added keys.
+@MainActor
 private struct KeyCapFactory {
     static let unit: CGFloat = 42
     static let spacing: CGFloat = 4
 
-    let layout: KeyboardLayoutKind
-    let typingAs: InputSource
+    let labels: KeyLabels
     let showsOutput: Bool
     let destinations: [UInt64: UInt64]
     let selected: UInt64?
     let onTap: (UInt64) -> Void
     let onRemove: (UInt64) -> Void
 
-    init(layout: KeyboardLayoutKind, typingAs: InputSource, showsOutput: Bool, mappings: [KeyMapping],
+    init(labels: KeyLabels, showsOutput: Bool, mappings: [KeyMapping],
          selected: UInt64?, onTap: @escaping (UInt64) -> Void, onRemove: @escaping (UInt64) -> Void) {
-        self.layout = layout
-        self.typingAs = typingAs
+        self.labels = labels
         self.showsOutput = showsOutput
         self.destinations = Dictionary(mappings.map { ($0.src, $0.dst) }, uniquingKeysWith: { _, last in last })
         self.selected = selected
@@ -111,11 +126,11 @@ private struct KeyCapFactory {
     func keyCap(_ usage: UInt64, width: CGFloat, removeFromKeyboard: (() -> Void)? = nil) -> some View {
         KeyCap(
             key: HIDKeys.key(usage),
-            legend: showsOutput ? typingAs.legend(for: usage) : layout.legend(for: usage),
+            legend: showsOutput ? labels.typed(usage) : labels.printed(usage),
             width: Self.points(width),
             height: Self.unit,
             mappedTo: destinations[usage].map(HIDKeys.key),
-            mappedLegend: destinations[usage].map(typingAs.legend(for:)),
+            mappedLegend: destinations[usage].map(labels.typed),
             typedLegend: showsOutput ? nil : typedDifference(usage),
             isSelected: selected == usage,
             action: { onTap(usage) },
@@ -124,12 +139,12 @@ private struct KeyCapFactory {
         )
     }
 
-    /// What the key types under `typingAs`, when that differs from what is printed on it.
+    /// What the key types with the input source, when that differs from what is printed on it.
     private func typedDifference(_ usage: UInt64) -> KeyLegend? {
         let isCharacterKey = (HIDKeys.kb(0x1E)...HIDKeys.kb(0x38)).contains(usage) || usage == HIDKeys.kb(0x64)
         guard isCharacterKey else { return nil }
-        let printed = layout.legend(for: usage)
-        let typed = typingAs.legend(for: usage)
+        let printed = labels.printed(usage)
+        let typed = labels.typed(usage)
         return printed.base.lowercased() == typed.base.lowercased() ? nil : typed
     }
 
@@ -140,9 +155,8 @@ private struct KeyCapFactory {
 }
 
 struct KeyboardView: View {
-    let layout: KeyboardLayoutKind
-    let typingAs: InputSource
-    /// Show what each key types under `typingAs` instead of what is printed on it.
+    let labels: KeyLabels
+    /// Show what each key types with the input source instead of what is printed on it.
     let showsOutput: Bool
     let mappings: [KeyMapping]
     let selected: UInt64?
@@ -150,10 +164,10 @@ struct KeyboardView: View {
     let onRemove: (UInt64) -> Void
 
     var body: some View {
-        let factory = KeyCapFactory(layout: layout, typingAs: typingAs, showsOutput: showsOutput,
+        let factory = KeyCapFactory(labels: labels, showsOutput: showsOutput,
                                     mappings: mappings, selected: selected, onTap: onTap, onRemove: onRemove)
         VStack(alignment: .leading, spacing: KeyCapFactory.spacing) {
-            ForEach(Array(KeyboardLayout.rows(for: layout).enumerated()), id: \.offset) { index, row in
+            ForEach(Array(KeyboardLayout.rows(for: labels.shape).enumerated()), id: \.offset) { index, row in
                 HStack(spacing: KeyCapFactory.spacing) {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, item in
                         switch item {
@@ -174,8 +188,7 @@ struct KeyboardView: View {
 
 /// Keys the layout does not draw, added by the user so they can be assigned like any other.
 struct AddedKeysView: View {
-    let layout: KeyboardLayoutKind
-    let typingAs: InputSource
+    let labels: KeyLabels
     let showsOutput: Bool
     let mappings: [KeyMapping]
     let selected: UInt64?
@@ -188,7 +201,7 @@ struct AddedKeysView: View {
     private let perRow = 18
 
     var body: some View {
-        let factory = KeyCapFactory(layout: layout, typingAs: typingAs, showsOutput: showsOutput,
+        let factory = KeyCapFactory(labels: labels, showsOutput: showsOutput,
                                     mappings: mappings, selected: selected, onTap: onTap, onRemove: onRemove)
         VStack(alignment: .leading, spacing: KeyCapFactory.spacing) {
             ForEach(Array(stride(from: 0, to: keys.count, by: perRow)), id: \.self) { start in
