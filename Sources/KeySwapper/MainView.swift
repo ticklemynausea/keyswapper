@@ -185,18 +185,19 @@ struct ProfileEditor: View {
                 }
                 .frame(maxWidth: 420)
 
-                Picker("Keyboard", selection: $profile.layout) {
+                Picker("Physical Layout", selection: $profile.layout) {
                     ForEach(KeyboardLayoutKind.allCases) { Text($0.title).tag($0) }
                 }
                 .fixedSize()
+                .help("The layout printed on your keyboard's keys.")
 
-                Picker("Typing As", selection: $profile.typingAs) {
+                Picker("Input Source", selection: $profile.typingAs) {
                     ForEach(InputSource.allCases) { source in
                         Text(source == currentInputSource ? "\(source.title) (current)" : source.title).tag(source)
                     }
                 }
                 .fixedSize()
-                .help("The macOS input source you type with. It decides what a remapped key produces.")
+                .help("The macOS input source you type with (System Settings › Keyboard › Input Sources). It only changes what keys show here; mappings work the same with any input source.")
             }
         }
     }
@@ -224,24 +225,30 @@ struct ProfileEditor: View {
             }
             .help("Select keys by pressing them on the physical keyboard")
 
-            Text("Keys show what is printed on a \(profile.layout.title) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(profile.typingAs.title) input source when that differs, and → shows what a remapped key types.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-
             if let error = detector.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
 
-            KeyboardView(
-                layout: profile.layout,
-                typingAs: profile.typingAs,
-                showsOutput: choosingDestination,
-                mappings: profile.mappings,
-                selected: selectedKey,
-                onTap: tap,
-                onRemove: { profile.removeMapping($0) }
-            )
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Text("Keyboard (\(profile.layout.title), \(profile.typingAs.title))")
+                        .font(.headline)
+                    HelpButton(text: Text("Keys show what is printed on your \(profile.layout.title) keyboard. \(Text("Orange").foregroundColor(.orange)) marks what a key types with the \(profile.typingAs.title) input source when that differs, and → shows what a remapped key types."))
+                }
+                KeyboardView(
+                    layout: profile.layout,
+                    typingAs: profile.typingAs,
+                    showsOutput: choosingDestination,
+                    mappings: profile.mappings,
+                    selected: selectedKey,
+                    onTap: tap,
+                    onRemove: { profile.removeMapping($0) }
+                )
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06)))
+            .fixedSize()
 
             addedKeysSection
         }
@@ -251,16 +258,12 @@ struct ProfileEditor: View {
     private var addedKeysSection: some View {
         let keys = profile.visibleAddedKeys
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text("Added Keys")
+            HStack(spacing: 6) {
+                Text("Additional Keys")
                     .font(.headline)
+                HelpButton(text: Text("Add keys this keyboard does not show, like F13–F24, keypad or media keys, to assign them. Right-click an added key to remove it."))
                 addKeyMenu
-                Text(keys.isEmpty
-                     ? "Add keys this keyboard does not show, like F13–F24, keypad or media keys, to assign them."
-                     : "Right-click an added key to remove it.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
+                    .padding(.leading, 6)
             }
             if !keys.isEmpty {
                 AddedKeysView(
@@ -390,5 +393,26 @@ struct ProfileEditor: View {
     private func deviceLabel(_ ref: DeviceRef) -> String {
         let suffix = model.isConnected(ref) ? "" : " (not connected)"
         return "\(ref.name) — \(ref.idString)\(suffix)"
+    }
+}
+
+/// A (?) button that shows an explanation in a popover when clicked.
+private struct HelpButton: View {
+    let text: Text
+    @State private var isShown = false
+
+    var body: some View {
+        Button { isShown.toggle() } label: {
+            Image(systemName: "questionmark.circle")
+        }
+        .buttonStyle(.borderless)
+        .help("Help")
+        .popover(isPresented: $isShown, arrowEdge: .bottom) {
+            text
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 320)
+                .padding(12)
+        }
     }
 }

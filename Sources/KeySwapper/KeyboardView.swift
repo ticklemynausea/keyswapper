@@ -168,8 +168,6 @@ struct KeyboardView: View {
                 .padding(.bottom, index == 0 ? 8 : 0)
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06)))
         .fixedSize()
     }
 }
