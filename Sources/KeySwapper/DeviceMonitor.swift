@@ -27,9 +27,9 @@ final class DeviceMonitor {
             MainActor.assumeIsolated { monitor.scheduleRefresh() }
         }
 
-        IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, IOServiceMatching(kIOHIDDeviceKey), callback, refcon, &addedIterator)
+        IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, Self.keyboardMatching(), callback, refcon, &addedIterator)
         Self.drain(addedIterator)
-        IOServiceAddMatchingNotification(port, kIOTerminatedNotification, IOServiceMatching(kIOHIDDeviceKey), callback, refcon, &removedIterator)
+        IOServiceAddMatchingNotification(port, kIOTerminatedNotification, Self.keyboardMatching(), callback, refcon, &removedIterator)
         Self.drain(removedIterator)
 
         refresh()
@@ -57,7 +57,7 @@ final class DeviceMonitor {
 
     static func enumerateKeyboards() -> [KeyboardDevice] {
         var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kIOHIDDeviceKey), &iterator) == KERN_SUCCESS else {
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, keyboardMatching(), &iterator) == KERN_SUCCESS else {
             return []
         }
         defer { IOObjectRelease(iterator) }
@@ -85,6 +85,15 @@ final class DeviceMonitor {
             if $0.builtIn != $1.builtIn { return $0.builtIn }
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
+    }
+
+    /// HID services with a keyboard usage, so mice, trackpads and other HID devices
+    /// coming and going don't wake the app.
+    private nonisolated static func keyboardMatching() -> CFDictionary {
+        let matching = IOServiceMatching(kIOHIDDeviceKey) as NSMutableDictionary
+        matching[kIOHIDDeviceUsagePageKey] = 0x01
+        matching[kIOHIDDeviceUsageKey] = 0x06
+        return matching
     }
 
     private static func property(_ service: io_service_t, _ key: String) -> Any? {
