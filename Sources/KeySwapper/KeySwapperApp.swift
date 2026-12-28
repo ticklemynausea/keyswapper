@@ -75,7 +75,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Drops the window so its views stop updating in the background; it is rebuilt when shown again.
     func windowWillClose(_ notification: Notification) {
+        window = nil
         NSApp.setActivationPolicy(.accessory)
     }
 }

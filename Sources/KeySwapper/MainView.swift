@@ -158,7 +158,11 @@ struct ProfileEditor: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { detector.onKey = tap }
-        .onDisappear { detector.stop() }
+        .onDisappear {
+            detector.stop()
+            // onKey captures this view, which holds the detector; clear it so both can be freed.
+            detector.onKey = nil
+        }
         // The editor is reused when another profile is selected; reset per-profile state.
         .onChange(of: profile.id) { _ in
             selectedKey = nil
