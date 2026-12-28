@@ -5,7 +5,11 @@
 <h1 align="center">KeySwapper</h1>
 
 <p align="center">
-  A friendly face for macOS's built-in <code>hidutil</code>: remap keys on any keyboard from a menu bar app.
+  A friendly face for macOS's native <code>hidutil</code>: remap keys on any keyboard from a menu bar app.
+</p>
+
+<p align="center">
+  <img src="Assets/screenshot.png" alt="The KeySwapper editor, mapping Caps Lock to Escape on a drawn keyboard">
 </p>
 
 ---
