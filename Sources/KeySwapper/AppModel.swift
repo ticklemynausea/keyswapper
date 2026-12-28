@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var devices: [KeyboardDevice] = []
     /// Kept apart so that applying mappings, which happens often, doesn't clear a failed save.
+    @Published private var loadError: String?
     @Published private var saveError: String?
     @Published private var applyError: String?
     @Published private var loginItemError: String?
@@ -32,7 +33,7 @@ final class AppModel: ObservableObject {
     }
 
     private init() {
-        profiles = Self.loadProfiles()
+        (profiles, loadError) = Self.loadProfiles()
         // Mappings loaded from the old Keystickr location move to the new one right away.
         if !profiles.isEmpty, !FileManager.default.fileExists(atPath: Self.storeURL.path) {
             save()
@@ -66,7 +67,7 @@ final class AppModel: ObservableObject {
     }
 
     var lastError: String? {
-        let errors = [saveError, applyError, loginItemError].compactMap { $0 }
+        let errors = [loadError, saveError, applyError, loginItemError].compactMap { $0 }
         return errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
 
@@ -118,10 +119,24 @@ final class AppModel: ObservableObject {
             .appendingPathComponent("Keystickr", isDirectory: true).appendingPathComponent("profiles.json")
     }
 
-    private static func loadProfiles() -> [Profile] {
+    private static func loadProfiles() -> (profiles: [Profile], error: String?) {
         let url = FileManager.default.fileExists(atPath: storeURL.path) ? storeURL : legacyStoreURL
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([Profile].self, from: data)) ?? []
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([], nil) }
+        do {
+            return (try JSONDecoder().decode([Profile].self, from: Data(contentsOf: url)), nil)
+        } catch {
+            let message = "Could not read saved mappings (\(error.localizedDescription))."
+            // The legacy file is never written to; the current one would be replaced by the next save.
+            guard url == storeURL else { return ([], "\(message) They are still in \(url.path).") }
+            let backup = url.deletingLastPathComponent()
+                .appendingPathComponent("profiles-unreadable-\(Int(Date().timeIntervalSince1970)).json")
+            do {
+                try FileManager.default.moveItem(at: url, to: backup)
+                return ([], "\(message) The file was kept as \(backup.path).")
+            } catch {
+                return ([], "\(message) Could not keep a copy: \(error.localizedDescription)")
+            }
+        }
     }
 
     private func save() {
