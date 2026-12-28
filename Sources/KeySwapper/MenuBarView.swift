@@ -34,6 +34,8 @@ struct MenuBarView: View {
             get: { model.launchAtLogin },
             set: { model.launchAtLogin = $0 }
         ))
+        Toggle("Quit After Applying at Login", isOn: $model.quitAfterApplyingAtLogin)
+            .disabled(!model.launchAtLogin)
         Button("Quit KeySwapper") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }

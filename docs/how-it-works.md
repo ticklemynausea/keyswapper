@@ -26,7 +26,7 @@ The mapping is then applied by macOS's own HID event system, before any app sees
 - subscribes to IOKit notifications for keyboards appearing and disappearing, and to wake from sleep;
 - reapplies all mappings whenever one of those happens, at launch, and after every change in the editor.
 
-With **Launch at Login**, this covers restarts too.
+With **Launch at Login**, this covers restarts too. With **Quit After Applying at Login**, only restarts are covered: the app applies the mappings at login and quits, so it is not running to catch reconnects or wake.
 
 ## Permissions
 
@@ -36,7 +36,7 @@ With **Launch at Login**, this covers restarts too.
 
 ## Storage
 
-Mappings are saved in `~/Library/Application Support/KeySwapper/profiles.json`. Mappings saved by the earlier *Keystickr* builds are moved there on first launch.
+Mappings are saved in `~/Library/Application Support/KeySwapper/profiles.json`. Mappings saved by the earlier *Keystickr* builds are moved there on first launch. The *Quit After Applying at Login* setting and the editor window's position are kept in the app's defaults (`com.keyswapper.KeySwapper`).
 
 ## Project layout
 

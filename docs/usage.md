@@ -2,6 +2,8 @@
 
 KeySwapper lives in the menu bar (two keycaps with swap arrows). Opening the app shows the editor window; the menu bar menu toggles mappings, reapplies them and enables **Launch at Login**, after which it starts quietly in the menu bar.
 
+With **Quit After Applying at Login** also on, KeySwapper applies the mappings at login, waits ten seconds for keyboards that connect late (such as Bluetooth ones) and quits. The mappings stay set, but nothing reapplies them when a keyboard reconnects or the Mac wakes from sleep until KeySwapper is opened again. It stays running instead if a mapping could not be applied, Input Monitoring is missing or the editor was opened.
+
 ## Creating a mapping
 
 1. Click **+** in the sidebar, or choose a template such as *Windows Keyboard (swap ⌘/⌥)*. New mappings start disabled, so you can edit them before they take effect.
