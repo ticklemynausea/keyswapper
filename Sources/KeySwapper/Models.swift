@@ -75,6 +75,19 @@ struct Profile: Codable, Identifiable, Hashable {
         if src != dst { mappings.append(KeyMapping(src: src, dst: dst)) }
     }
 
+    /// Makes `a` and `b` type each other. A key already swapped with a third one is first
+    /// released from that swap, so its old partner goes back to typing itself.
+    mutating func swapKeys(_ a: UInt64, _ b: UInt64) {
+        for key in [a, b] {
+            if let partner = mappings.first(where: { $0.src == key })?.dst,
+               mappings.contains(KeyMapping(src: partner, dst: key)) {
+                removeMapping(partner)
+            }
+        }
+        setMapping(a, b)
+        setMapping(b, a)
+    }
+
     mutating func removeMapping(_ src: UInt64) {
         mappings.removeAll { $0.src == src }
     }
