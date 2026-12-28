@@ -9,7 +9,7 @@ final class AppModel: ObservableObject {
 
     @Published var profiles: [Profile] {
         didSet {
-            save()
+            scheduleSave()
             scheduleApply()
         }
     }
@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     private let monitor = DeviceMonitor()
     private let applier = MappingApplier()
     private var applyTask: Task<Void, Never>?
+    private var saveTask: Task<Void, Never>?
     private var permissionTimer: Timer?
 
     private static var storeURL: URL {
@@ -137,6 +138,25 @@ final class AppModel: ObservableObject {
                 return ([], "\(message) Could not keep a copy: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Typing a profile's name changes the profiles on every keystroke; write once typing pauses.
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveTask = nil
+            self?.save()
+        }
+    }
+
+    /// Writes a save still waiting on `scheduleSave`, so quitting doesn't lose the last change.
+    func savePendingChanges() {
+        guard let saveTask else { return }
+        saveTask.cancel()
+        self.saveTask = nil
+        save()
     }
 
     private func save() {
