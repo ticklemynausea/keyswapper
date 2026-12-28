@@ -1,9 +1,10 @@
-import Foundation
+import AppKit
 import IOKit.hid
 
 /// Reports raw key presses straight from keyboards, before any UserKeyMapping is applied,
 /// so a physical key can be identified by pressing it. Needs Input Monitoring permission,
-/// which is only requested when listening starts.
+/// which is only requested when listening starts. Listening stops when the app loses focus,
+/// so keys typed in other apps are never read.
 @MainActor
 final class KeyDetector: ObservableObject {
     @Published private(set) var isListening = false
@@ -12,6 +13,7 @@ final class KeyDetector: ObservableObject {
     var onKey: ((UInt64) -> Void)?
 
     private var manager: IOHIDManager?
+    private var resignObserver: NSObjectProtocol?
 
     func start() {
         guard !isListening else { return }
@@ -35,7 +37,10 @@ final class KeyDetector: ObservableObject {
             let isKey = (page == 0x07 && (0x04...0xE7).contains(usage)) || (page == 0xFF && usage == 0x03)
             guard isKey else { return }
             let detector = Unmanaged<KeyDetector>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated { detector.onKey?(page << 32 | usage) }
+            MainActor.assumeIsolated {
+                guard NSApp.isActive else { return }
+                detector.onKey?(page << 32 | usage)
+            }
         }, context)
 
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
@@ -46,6 +51,11 @@ final class KeyDetector: ObservableObject {
         }
 
         self.manager = manager
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
         error = nil
         isListening = true
     }
@@ -55,6 +65,8 @@ final class KeyDetector: ObservableObject {
         IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         self.manager = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
         isListening = false
     }
 }
