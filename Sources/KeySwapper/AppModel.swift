@@ -14,7 +14,10 @@ final class AppModel: ObservableObject {
         }
     }
     @Published private(set) var devices: [KeyboardDevice] = []
-    @Published var lastError: String?
+    /// Kept apart so that applying mappings, which happens often, doesn't clear a failed save.
+    @Published private var saveError: String?
+    @Published private var applyError: String?
+    @Published private var loginItemError: String?
     /// Mappings set by the app were seen to have no effect without Input Monitoring.
     @Published private(set) var hasInputMonitoring = AppModel.checkInputMonitoring()
 
@@ -60,6 +63,11 @@ final class AppModel: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshPermissions() }
         }
+    }
+
+    var lastError: String? {
+        let errors = [saveError, applyError, loginItemError].compactMap { $0 }
+        return errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
 
     // MARK: - Permissions
@@ -123,8 +131,9 @@ final class AppModel: ObservableObject {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(profiles).write(to: url, options: .atomic)
+            if saveError != nil { saveError = nil }
         } catch {
-            lastError = "Could not save mappings: \(error.localizedDescription)"
+            saveError = "Could not save mappings: \(error.localizedDescription)"
         }
     }
 
@@ -168,7 +177,7 @@ final class AppModel: ObservableObject {
         let steps = devices.map { MappingApplier.Step(device: $0, mappings: mappings(for: $0)) }
 
         let errors = await applier.apply(steps)
-        lastError = errors.isEmpty ? nil : errors.joined(separator: "\n")
+        applyError = errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
 
     // MARK: - Profiles
@@ -228,8 +237,9 @@ final class AppModel: ObservableObject {
                 } else {
                     try SMAppService.mainApp.unregister()
                 }
+                loginItemError = nil
             } catch {
-                lastError = "Could not change login item: \(error.localizedDescription)"
+                loginItemError = "Could not change login item: \(error.localizedDescription)"
             }
         }
     }
