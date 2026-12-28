@@ -406,8 +406,11 @@ struct ProfileEditor: View {
         }
         selectedKey = nil
         guard source != usage else { return }
-        profile.setMapping(source, usage)
-        if swapMode { profile.setMapping(usage, source) }
+        if swapMode {
+            profile.swapKeys(source, usage)
+        } else {
+            profile.setMapping(source, usage)
+        }
         detector.stop()
     }
 

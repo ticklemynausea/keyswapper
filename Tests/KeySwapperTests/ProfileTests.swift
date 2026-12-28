@@ -19,6 +19,21 @@ struct ProfileTests {
         #expect(profile.mappings.isEmpty)
     }
 
+    @Test func swappingAgainReleasesTheOldPartner() {
+        var profile = Profile(name: "Test")
+        profile.swapKeys(k(0x04), k(0x05))  // A ↔ B
+        profile.swapKeys(k(0x04), k(0x06))  // A ↔ C
+        #expect(Set(profile.mappings) == [KeyMapping(src: k(0x04), dst: k(0x06)), KeyMapping(src: k(0x06), dst: k(0x04))])
+    }
+
+    @Test func swappingKeepsOneWayMappings() {
+        var profile = Profile(name: "Test")
+        profile.setMapping(k(0x39), k(0x04))  // Caps Lock → A
+        profile.swapKeys(k(0x04), k(0x05))    // A ↔ B
+        #expect(profile.mappings.contains(KeyMapping(src: k(0x39), dst: k(0x04))))
+        #expect(profile.mappings.count == 3)
+    }
+
     @Test func newProfilesStartDisabled() {
         #expect(!Profile(name: "Test").enabled)
     }
