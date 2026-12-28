@@ -69,4 +69,13 @@ final class KeyDetector: ObservableObject {
         resignObserver = nil
         isListening = false
     }
+
+    /// The input callback holds an unretained pointer to the detector, so the manager must not outlive it.
+    deinit {
+        if let manager {
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        }
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+    }
 }
