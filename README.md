@@ -5,7 +5,7 @@
 <h1 align="center">KeySwapper</h1>
 
 <p align="center">
-  A friendly face for macOS's native <code>hidutil</code>: remap keys on any keyboard from a menu bar app.
+  macOS can already remap any key. KeySwapper makes that easy to set up and keeps it working.
 </p>
 
 <p align="center">
@@ -14,30 +14,37 @@
 
 ---
 
-## Why
+## The remapping is already in macOS
 
-Using non-Apple (Windows) keyboards on macOS is a bit of a pain due to the differences between Windows and Apple keyboard layouts. I already had a good mechanical Windows keyboard that I did not want to replace, so I looked for ways to remap keys.
-
-macOS lets you remap modifier keys (Control, Option, Command) in System Settings, but nothing else. Tools like [Karabiner-Elements](https://karabiner-elements.pqrs.org) can do anything, but they work by running a virtual keyboard driver that intercepts every keystroke. For swapping a few pairs of keys, that felt heavy.
-
-## Just a wrapper over `hidutil`
-
-macOS can [already remap keys natively](https://developer.apple.com/library/archive/technotes/tn2450/_index.html), through a command-line tool that ships with the system:
+macOS has [native key remapping](https://developer.apple.com/library/archive/technotes/tn2450/_index.html), through `hidutil`, a command-line tool that ships with the system. Making Caps Lock act as Escape on one keyboard looks like this:
 
 ```sh
 hidutil property --matching '{"ProductID":0x340}' \
   --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x700000029}]}'
 ```
 
-That makes Caps Lock act as Escape on one keyboard — powerful, but hardly friendly. KeySwapper does nothing more than this: you pick keys on a drawn keyboard, and it runs `hidutil` for you. The remapping itself happens inside macOS's own HID event system; KeySwapper adds no driver, no virtual keyboard and no event tap, and nothing sits between your keyboard and the OS.
+It works well, but it is hard to use: keys are hexadecimal HID usage codes, keyboards are picked by vendor and product IDs, and the mapping disappears as soon as the keyboard reconnects, the Mac sleeps or restarts.
 
-## What it does
+KeySwapper is a front end for `hidutil` that fixes both problems and does nothing else.
 
-- **Swap or remap keys** by clicking them on a drawn keyboard, or by pressing them.
-- **Per keyboard**: mappings apply to all keyboards or to one specific keyboard, so a Windows mechanical keyboard and a MacBook's built-in one can each get their own.
-- **Save and toggle** sets of mappings from the editor or the menu bar.
-- **Layout aware**: any macOS keyboard layout, with keys labeled by what is printed on them and by what they actually type with your input source.
-- **Stays applied**: `hidutil` mappings are lost when a keyboard reconnects or the Mac restarts; KeySwapper reapplies them automatically.
+## Easy to configure
+
+- **Click keys on a drawn keyboard**, or press them, to swap two keys or remap one.
+- **Pick keyboards by name**: mappings apply to all keyboards or to one, so a Windows mechanical keyboard and a MacBook's built-in one can each get their own.
+- **See real labels**: keys show what is printed on them and what they type with your input source, for any macOS keyboard layout.
+- **Keep sets of mappings** and turn them on and off from the editor or the menu bar.
+
+## Stays applied
+
+- **Reapplied automatically** when a keyboard is plugged in or reconnects, and when the Mac wakes from sleep.
+- **Back after a restart** with Launch at Login.
+- **Saved** in a plain JSON file, `~/Library/Application Support/KeySwapper/profiles.json`.
+
+## Nothing in between
+
+The remapping itself is done by macOS's own HID event system, exactly as if you had run `hidutil` yourself. KeySwapper adds no driver, no virtual keyboard and no event tap, and nothing sits between your keyboard and the OS. It only runs `hidutil` when something changes, and stays idle the rest of the time.
+
+If you need more than swapping or remapping keys, such as layers, macros or per-app rules, [Karabiner-Elements](https://karabiner-elements.pqrs.org) can do all of that, by intercepting every keystroke with a virtual keyboard driver.
 
 ## Getting started
 
