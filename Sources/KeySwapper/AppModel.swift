@@ -262,6 +262,27 @@ final class AppModel: ObservableObject {
 
     // MARK: - Launch at login
 
+    private static let quitAfterApplyingKey = "QuitAfterApplyingAtLogin"
+
+    /// Applied mappings stay set after quitting, until a keyboard reconnects or the Mac sleeps.
+    @Published var quitAfterApplyingAtLogin = UserDefaults.standard.bool(forKey: AppModel.quitAfterApplyingKey) {
+        didSet { UserDefaults.standard.set(quitAfterApplyingAtLogin, forKey: Self.quitAfterApplyingKey) }
+    }
+
+    /// Waits for keyboards that connect shortly after login, such as Bluetooth ones, then quits.
+    /// Stays running when something went wrong, so the menu bar can show it, or when the editor was opened.
+    func quitOnceApplied() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard let self, self.quitAfterApplyingAtLogin else { return }
+            self.applyTask?.cancel()
+            self.monitor.refresh()
+            await self.applyNow()
+            guard self.hasInputMonitoring, self.lastError == nil, !MainWindowController.shared.isOpen else { return }
+            NSApp.terminate(nil)
+        }
+    }
+
     var launchAtLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {

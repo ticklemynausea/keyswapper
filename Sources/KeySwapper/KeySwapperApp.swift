@@ -19,10 +19,12 @@ struct KeySwapperApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        _ = AppModel.shared
+        let model = AppModel.shared
         // Stay in the menu bar when started at login; otherwise the user opened the app to use it.
-        if !launchedAsLoginItem || AppModel.shared.profiles.isEmpty {
+        if !launchedAsLoginItem || model.profiles.isEmpty {
             MainWindowController.shared.show()
+        } else if model.quitAfterApplyingAtLogin {
+            model.quitOnceApplied()
         }
     }
 
@@ -53,6 +55,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     static let contentWidth: CGFloat = 1180
 
     private var window: NSWindow?
+
+    var isOpen: Bool { window != nil }
 
     func show() {
         if window == nil {
