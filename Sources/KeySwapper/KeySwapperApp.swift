@@ -45,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class MainWindowController: NSObject, NSWindowDelegate {
     static let shared = MainWindowController()
 
+    /// Fits the sidebar and the keyboard drawing, which has a fixed size; extra width would only be empty.
+    static let contentWidth: CGFloat = 1180
+
     private var window: NSWindow?
 
     func show() {
@@ -52,12 +55,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             let hosting = NSHostingController(rootView: MainView().environmentObject(AppModel.shared))
             let window = NSWindow(contentViewController: hosting)
             window.title = "KeySwapper"
+            // Only the height changes, for longer mapping lists; the green button zooms to full height.
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 1180, height: 720))
+            window.collectionBehavior.insert(.fullScreenNone)
+            window.contentMinSize = NSSize(width: Self.contentWidth, height: 640)
+            window.contentMaxSize = NSSize(width: Self.contentWidth, height: .greatestFiniteMagnitude)
+            window.setContentSize(NSSize(width: Self.contentWidth, height: 720))
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
             window.setFrameAutosaveName("KeySwapperMainWindow")
+            // A frame saved while the window was still resizable may be wider.
+            window.setContentSize(NSSize(width: Self.contentWidth, height: window.contentLayoutRect.height))
             self.window = window
         }
         // Show in the Dock and app switcher while the editor is open.

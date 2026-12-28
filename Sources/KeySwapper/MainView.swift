@@ -11,7 +11,8 @@ struct MainView: View {
             }
             splitView
         }
-        .frame(minWidth: 1100, minHeight: 640)
+        .frame(width: MainWindowController.contentWidth)
+        .frame(minHeight: 640)
         .onAppear {
             if selection == nil { selection = model.profiles.first?.id }
         }
@@ -67,7 +68,7 @@ struct MainView: View {
                 .buttonStyle(.borderless)
                 .padding(10)
             }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+            .navigationSplitViewColumnWidth(250)
         } detail: {
             if let selection, let profile = model.binding(for: selection) {
                 ProfileEditor(profile: profile)
